@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, memo } from 'react';
+import { useState, useEffect, useMemo, memo, useCallback } from 'react';
 import {
   Activity,
   ChartNoAxesColumn,
@@ -11,6 +11,7 @@ import {
   Orbit,
   Pointer,
   Settings,
+  Target,
   Thermometer,
   Volume2,
   VolumeX,
@@ -21,6 +22,9 @@ import { SpaceCanvas } from './components/SpaceCanvas';
 import { GeneratorsPanel, QuickBuy } from './components/GeneratorsPanel';
 import { Dialogs } from './components/Dialogs';
 import { Coach } from './components/Coach';
+import { Challenge, playedToday } from './components/Challenge';
+import { dayKey, parseChallengeLink } from './game/challenge';
+import { tr } from './i18n';
 import {
   BOOST_MULTIPLIER,
   CHARGE_TAPS,
@@ -41,8 +45,17 @@ import { useGame } from './game/useGame';
 type HeaderProps = Pick<ReturnType<typeof useGame>, 'switchView' | 'panel' | 'toggle'> & {
   orbit: boolean;
   sound: boolean;
+  challenge: () => void;
 };
-const Header = memo(function Header({ sound, orbit, switchView, panel, toggle }: HeaderProps) {
+const Header = memo(function Header({
+  sound,
+  orbit,
+  switchView,
+  panel,
+  toggle,
+  challenge,
+}: HeaderProps) {
+  const fresh = !playedToday();
   return (
     <header>
       <h1>
@@ -68,6 +81,15 @@ const Header = memo(function Header({ sound, orbit, switchView, panel, toggle }:
         </button>
       </nav>
       <div className="tools">
+        <button
+          className={'challenge-btn' + (fresh ? ' fresh' : '')}
+          title={tr('Reto del día', 'Daily challenge')}
+          aria-label={tr('Reto del día', 'Daily challenge')}
+          data-testid="open-challenge-btn"
+          onClick={challenge}
+        >
+          <Target />
+        </button>
         <button title="Estadísticas" aria-label="Estadísticas" onClick={() => panel('stats')}>
           <ChartNoAxesColumn />
         </button>
@@ -96,7 +118,23 @@ export default function App() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  const { ui, storageOk, toast, panel, toggle, switchView, buy } = game;
+  const { ui, storageOk, toast, panel, toggle, switchView, buy, setAway, giftComet } = game;
+  // A shared link (?reto=…) opens its challenge directly; the address is then cleaned.
+  const [link] = useState(() => parseChallengeLink(location.search, dayKey()));
+  const [challenge, setChallenge] = useState(!!link);
+  useEffect(() => {
+    if (link) history.replaceState(null, '', location.pathname);
+  }, [link]);
+  useEffect(() => setAway(challenge), [challenge, setAway]);
+  const openChallenge = useCallback(() => setChallenge(true), []);
+  const leaveChallenge = useCallback(
+    (gift: boolean) => {
+      setChallenge(false);
+      if (gift) giftComet();
+    },
+    [giftComet],
+  );
+  const toggleSound = useCallback(() => toggle('sound'), [toggle]);
   const { save: s, view, pct, boostSec, stormSec, combo } = ui;
   const orbit = view === 'orbit';
   const eraIdx = eraIndex(pct);
@@ -113,9 +151,26 @@ export default function App() {
   const charge = s.taps % CHARGE_TAPS;
   const value = shortNumber(Math.floor(s.atmosphere));
 
+  if (challenge)
+    return (
+      <Challenge
+        link={link}
+        sound={s.sound}
+        toggleSound={toggleSound}
+        exit={leaveChallenge}
+      />
+    );
+
   return (
     <main>
-      <Header sound={s.sound} orbit={orbit} switchView={switchView} panel={panel} toggle={toggle} />
+      <Header
+        sound={s.sound}
+        orbit={orbit}
+        switchView={switchView}
+        panel={panel}
+        toggle={toggle}
+        challenge={openChallenge}
+      />
       <div className="game">
         <section className="play">
           <div className="counter">
@@ -267,7 +322,9 @@ export default function App() {
       {ui.tip && (
         <Coach key={ui.tip} tip={ui.tip} save={s} desktop={desktop} close={game.closeTip} />
       )}
-      {ui.panel && <Dialogs key={ui.panel} game={game} mult={mult} />}
+      {ui.panel && (
+        <Dialogs key={ui.panel} game={game} mult={mult} openChallenge={openChallenge} />
+      )}
     </main>
   );
 }

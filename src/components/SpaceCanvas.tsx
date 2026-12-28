@@ -8,7 +8,7 @@ import { createImpacts } from './impacts';
 
 const Base = lazy(() => import('./BaseCanvas').then((module) => ({ default: module.BaseCanvas })));
 
-function Mars({ pct, mirrors, paused }: { pct: number; mirrors: number; paused: boolean }) {
+export function Mars({ pct, mirrors, paused }: { pct: number; mirrors: number; paused: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const progress = useRef(pct);
   progress.current = pct;

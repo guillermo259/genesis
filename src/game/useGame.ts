@@ -1,6 +1,7 @@
 import { expireTarget, newStreak, resolveTap } from './taps';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from './audio';
+import { tr } from '../i18n';
 import {
   dismissTip,
   markSeen,
@@ -98,6 +99,8 @@ function session(save: SaveState) {
     view: 'orbit' as View,
     panel: (save.welcomed ? null : 'welcome') as Panel,
     tutorial: newTutorial(),
+    /** The player is in the daily challenge: production goes on quietly, nothing else. */
+    away: false,
   };
 }
 
@@ -377,6 +380,40 @@ export function useGame() {
     [game, releaseHolds, panel],
   );
 
+  const setAway = useCallback(
+    (away: boolean) => {
+      if (game.away === away) return;
+      game.away = away;
+      game.lastTick = Date.now();
+      if (away) {
+        game.encounter = game.target = null;
+        game.count = 0;
+        persist();
+      } else {
+        // Announce any milestone reached while the player was in the challenge.
+        add(0);
+        game.nextComet = Math.max(game.nextComet, Date.now() + 20000);
+      }
+      refresh();
+    },
+    [game, add, persist, refresh],
+  );
+
+  /** Daily gift for playing the challenge: a golden comet right away. */
+  const giftComet = useCallback(() => {
+    const now = Date.now();
+    const held = shouldHold(game.save, 'comet');
+    game.encounter = {
+      kind: 'comet',
+      duration: 9000,
+      until: held ? Infinity : now + 9000,
+      held,
+      x: 24,
+    };
+    message(tr('Cometa de regalo · atrápalo', 'Free comet · catch it'));
+    refresh();
+  }, [game, message, refresh]);
+
   const repeatTutorial = useCallback(() => {
     game.save.tips = [];
     game.save.tutorial = true;
@@ -415,6 +452,18 @@ export function useGame() {
       const dt = Math.max(0, Math.min(2, (now - game.lastTick) / 1000));
       game.lastTick = now;
       const s = game.save;
+      if (game.away) {
+        // No sounds, toasts or events from the campaign during the challenge.
+        const gain = game.rates.production(false) * dt;
+        s.atmosphere += gain;
+        s.totalRun += gain;
+        game.pct = pctFromTotal(s.totalRun);
+        if (now - lastSave >= 5000 && s.totalRun > 0) {
+          persist();
+          lastSave = now;
+        }
+        return;
+      }
       let changed = !game.panel && expireTarget(game, now);
       if (s.totalRun > 0 && !s.completedRun) {
         s.activeSecRun += dt;
@@ -545,7 +594,7 @@ export function useGame() {
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || game.away) return;
       if (e.code === 'KeyG' && innerWidth < 940 && (!game.panel || game.panel === 'shop'))
         panel(game.panel ? null : 'shop');
       else if (!game.panel) {
@@ -578,5 +627,7 @@ export function useGame() {
     closeTip,
     welcome,
     repeatTutorial,
+    setAway,
+    giftComet,
   };
 }

@@ -7,6 +7,7 @@ import {
   Orbit,
   RotateCcw,
   Settings2,
+  Target,
   Wind,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { fmt, fmtDuration, perkLevel, prestigeMultiplier, type SaveState } from 
 import { isTipPending } from '../game/tutorial';
 import type { useGame } from '../game/useGame';
 import { GeneratorsPanel } from './GeneratorsPanel';
+import { tr } from '../i18n';
 import { buyTipText, comboTipText, prestigeTipText, TIP_TEXT } from './Coach';
 
 type Game = ReturnType<typeof useGame>;
@@ -129,7 +131,7 @@ function Note({ children }: { children: string }) {
   );
 }
 
-function Welcome({ game }: { game: Game }) {
+function Welcome({ game, openChallenge }: { game: Game; openChallenge: () => void }) {
   return (
     <>
       <div className="welcome" aria-hidden="true">
@@ -143,6 +145,17 @@ function Welcome({ game }: { game: Game }) {
       </p>
       <button className="primary" data-testid="welcome-start-btn" onClick={() => game.welcome(true)}>
         Empezar
+      </button>
+      <button
+        className="skip challenge-entry"
+        data-testid="welcome-challenge-btn"
+        onClick={() => {
+          game.welcome(true);
+          openChallenge();
+        }}
+      >
+        <Target />
+        {tr('Jugar el reto del día', 'Play the daily challenge')}
       </button>
       <button className="skip" data-testid="welcome-skip-btn" onClick={() => game.welcome(false)}>
         Ya sé jugar
@@ -267,7 +280,15 @@ function Prestige({ game }: { game: Game }) {
   );
 }
 
-export function Dialogs({ game, mult }: { game: Game; mult: number }) {
+export function Dialogs({
+  game,
+  mult,
+  openChallenge,
+}: {
+  game: Game;
+  mult: number;
+  openChallenge: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const { ui, offline, panel } = game;
   const current = ui.panel!;
@@ -315,7 +336,7 @@ export function Dialogs({ game, mult }: { game: Game; mult: number }) {
               <X />
             </button>
           )}
-          {current === 'welcome' && <Welcome game={game} />}
+          {current === 'welcome' && <Welcome game={game} openChallenge={openChallenge} />}
           {current === 'guide' && <Guide s={ui.save} />}
           {current === 'settings' && <Settings game={game} />}
           {current === 'stats' && <Stats s={ui.save} />}
