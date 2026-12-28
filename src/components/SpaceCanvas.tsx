@@ -2,7 +2,7 @@ import { BOOST_MULTIPLIER, TARGET_DURATION_MS } from '../game/data';
 import { memo, forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useRef } from 'react';
 import { Flame, PackageOpen, Wrench } from 'lucide-react';
 import type { Effects, useGame } from '../game/useGame';
-import { eraIndex } from '../game/engine';
+import { baseTerrain, eraIndex } from '../game/engine';
 import { mountPlanet } from './planet';
 import { createImpacts } from './impacts';
 
@@ -125,11 +125,9 @@ export const SpaceCanvas = memo(
           }}
         />
         {base ? (
-          <div className="landscape" style={{ '--life': pct * 0.006 } as React.CSSProperties}>
-            <Suspense>
-              <Base paused={paused} counts={counts} pulse={pulse} />
-            </Suspense>
-          </div>
+          <Suspense>
+            <Base terrain={baseTerrain(pct)} paused={paused} counts={counts} pulse={pulse} />
+          </Suspense>
         ) : (
           <div className="globe" ref={globe}>
             <Mars paused={paused} pct={pct} mirrors={counts[1]} />

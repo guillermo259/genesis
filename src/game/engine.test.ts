@@ -4,6 +4,7 @@ import {
   upgradeOptions,
   autoDroneRate,
   baseProduction,
+  baseTerrain,
   bulkCost,
   buyGenerator,
   isCharged,
@@ -42,6 +43,21 @@ test('prestige ladder matches design specification and scales beyond level 5', (
   assert.equal(prestigeMultiplier(4), 8);
   assert.equal(prestigeMultiplier(5), 12);
   assert.ok(prestigeMultiplier(6) > 12);
+});
+
+test('the colony follows terraforming, including the first thaw and prestige reset', () => {
+  for (const [pct, before, after] of [
+    [3, 'desert', 'frost'],
+    [10, 'frost', 'water'],
+    [30, 'water', 'oxygen'],
+    [55, 'oxygen', 'life'],
+    [80, 'life', 'world'],
+  ] as const) {
+    assert.equal(baseTerrain(pct - 0.05), before);
+    assert.equal(baseTerrain(pct), after);
+  }
+  assert.equal(baseTerrain(pctFromTotal(GOAL_TOTAL)), 'world');
+  assert.equal(baseTerrain(pctFromTotal(0)), 'desert');
 });
 
 test('percentage and totalRun conversion stay coherent across eras', () => {

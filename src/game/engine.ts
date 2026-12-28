@@ -165,6 +165,14 @@ export function eraIndex(pct: number): number {
   return 0;
 }
 
+const landscapes = ['desert', 'water', 'oxygen', 'life', 'world'] as const;
+
+export function baseTerrain(pct: number) {
+  const era = eraIndex(pct);
+  // Show the first frosted peaks while the player is still in the heat era.
+  return era === 0 && pct >= 3 ? 'frost' : landscapes[era];
+}
+
 export function doublings(count: number): number {
   let n = 0;
   for (let i = 0; i < MILESTONE_COUNTS.length; i++) {

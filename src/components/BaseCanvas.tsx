@@ -1,9 +1,57 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { baseTerrain } from '../game/engine';
+import desert from '../assets/base.webp';
+import frost from '../assets/base-frost.webp';
+import water from '../assets/base-water.webp';
+import oxygen from '../assets/base-oxygen.webp';
+import life from '../assets/base-life.webp';
+import world from '../assets/base-world.webp';
 import outpost from '../assets/outpost.webp';
 import eva from '../assets/eva.webp';
 
 type Crop = readonly [left: number, top: number, width: number, height: number];
 type Context = CanvasRenderingContext2D;
+type Terrain = ReturnType<typeof baseTerrain>;
+const views = { desert, frost, water, oxygen, life, world };
+
+// A save opens directly on its own terrain. During play keep the previous
+// image visible until the next one has loaded, including on slow connections.
+function Landscape({ terrain }: { terrain: Terrain }) {
+  const [shown, setShown] = useState<Terrain>(terrain);
+  function reveal(image: HTMLImageElement) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(terrain);
+      return;
+    }
+    const fade = image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, fill: 'both' });
+    fade.onfinish = () => {
+      if (image.isConnected) setShown(terrain);
+    };
+  }
+  return (
+    <>
+      <img
+        key={shown}
+        className="terrain"
+        alt=""
+        src={views[shown]}
+        onError={(e) => {
+          if (e.currentTarget.getAttribute('src') !== desert) e.currentTarget.src = desert;
+        }}
+      />
+      {terrain !== shown && (
+        <img
+          key={terrain}
+          className="terrain"
+          style={{ opacity: 0 }}
+          alt=""
+          src={views[terrain]}
+          onLoad={(e) => reveal(e.currentTarget)}
+        />
+      )}
+    </>
+  );
+}
 
 // All distances from the airlock are in units of a 414px-wide phone.
 // Back to front, leaving a clear path from the airlock to the landing area.
@@ -82,6 +130,7 @@ function softSpot(color: string) {
 const shadow = softSpot('#100506');
 const amber = softSpot('#ff801c');
 const dust = softSpot('#e9894b');
+const spray = softSpot('#b1e1ff');
 
 function drawSprite(
   ctx: Context,
@@ -122,6 +171,7 @@ function drawOutpost(
   sheet: ReturnType<typeof loadSheet>,
   mask: number,
   spread: number,
+  wet: boolean,
 ) {
   for (const b of buildings) {
     if (!(mask & (1 << b.generator))) continue;
@@ -136,6 +186,15 @@ function drawOutpost(
       ctx.strokeStyle = '#210f0aaa';
       ctx.lineWidth = 1.35;
       ctx.stroke();
+    }
+    if (wet) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, -0.32);
+      ctx.globalAlpha = 0.26;
+      const h = (width * b.crop[3]) / b.crop[2];
+      ctx.drawImage(sheet.surface, ...b.crop, -width / 2, -h, width, h);
+      ctx.restore();
     }
     drawSprite(ctx, sheet, b.crop, x, y, width);
     ctx.globalCompositeOperation = 'lighter';
@@ -183,6 +242,7 @@ function rover(
   range: number,
   truck: boolean,
   flash: number,
+  terrain: Terrain,
 ) {
   const width = truck ? 60 : 35;
   const frame = truck ? transport : scout;
@@ -193,13 +253,14 @@ function rover(
   const moving = t % leg < duration;
   const x = dir * range * (Math.min(1, (t % leg) / duration) * 2 - 1);
   const y = truck ? 115 : 64;
-  if (moving) {
+  if (moving && (terrain === 'desert' || terrain === 'frost' || terrain === 'water')) {
+    const trail = terrain === 'desert' ? dust : spray;
     for (let i = 0; i < 5; i++) {
       const age = (time * 1.3 + i / 5) % 1;
       const dx = x - dir * (width * 0.36 + age * 29);
       const size = 7 + age * 17;
       ctx.globalAlpha = 0.26 * (1 - age);
-      ctx.drawImage(dust, dx - size, y - size * 0.53, size * 2, size * 0.73);
+      ctx.drawImage(trail, dx - size, y - size * 0.53, size * 2, size * 0.73);
     }
     ctx.globalAlpha = 1;
   }
@@ -213,11 +274,31 @@ function rover(
   ctx.globalAlpha = 1;
 }
 
+// The rain shares the crew's animation clock and pauses with it.
+function rain(ctx: Context, width: number, height: number, time: number) {
+  ctx.save();
+  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = 'rgba(191,224,255,.33)';
+  ctx.beginPath();
+  const drops = Math.min(130, Math.round(width / 6));
+  for (let i = 0; i < drops; i++) {
+    const fall = (time * (0.83 + (i % 5) * 0.09) + i * 0.618) % 1;
+    const x = width * (((i * 0.75488) % 1) - 0.5) - 70 * (fall - 0.5);
+    const y = height * (fall - 0.61);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 1.6, y + 9);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function BaseCanvas({
+  terrain,
   counts,
   pulse,
   paused,
 }: {
+  terrain: Terrain;
   paused: boolean;
   counts: number[];
   pulse: React.RefObject<number>;
@@ -227,11 +308,11 @@ export function BaseCanvas({
   const refresh = useRef<() => void>(null);
   const mask = counts.reduce((bits, n, i) => (n ? bits | (1 << i) : bits), 0);
   const total = counts.reduce((sum, n) => sum + n, 0);
-  const state = useRef({ mask, total, paused });
+  const state = useRef({ mask, total, paused, terrain } as const);
   useEffect(() => {
-    state.current = { mask, total, paused };
+    state.current = { mask, total, paused, terrain };
     refresh.current?.();
-  }, [mask, total, paused]);
+  }, [mask, total, paused, terrain]);
 
   useEffect(() => {
     const ground = scene.current!;
@@ -244,6 +325,8 @@ export function BaseCanvas({
       height = 0,
       spread = 1,
       oldMask = -1;
+    let wasWet = false;
+    let wasRaining = false;
     let timer = 0,
       frame = 0,
       last = 0,
@@ -262,12 +345,15 @@ export function BaseCanvas({
       if (!state.current.paused && !document.hidden && width) frame = requestAnimationFrame(render);
     }
     const render = (now: number) => {
-      const { mask, total, paused } = state.current;
+      const { mask, total, paused, terrain } = state.current;
       if (paused || document.hidden) return;
-      if (equipment.ready && oldMask !== mask) {
+      const wet = terrain === 'water';
+      const raining = wet && !reduce.matches;
+      if (equipment.ready && (oldMask !== mask || wet !== wasWet)) {
         oldMask = mask;
+        wasWet = wet;
         still.clearRect(-width / 2, -height * 0.61, width, height);
-        drawOutpost(still, equipment, mask, spread);
+        drawOutpost(still, equipment, mask, spread, wet);
       }
       if (!walkers.ready) return;
       const dt = reduce.matches ? 0 : Math.min(0.1, (now - last) / 1000);
@@ -276,14 +362,17 @@ export function BaseCanvas({
       flash = beat !== pulse.current && !reduce.matches ? 1 : Math.max(0, flash - dt * 4);
       beat = pulse.current;
       // Only the strip occupied by the crew, their headlights and shadows moves.
-      ctx.clearRect(-width / 2, -10, width, 150);
+      if (raining || wasRaining) ctx.clearRect(-width / 2, -height * 0.61, width, height);
+      else ctx.clearRect(-width / 2, -10, width, 150);
+      wasRaining = raining;
       astronaut(ctx, walkers, time + 0.72, -44 * spread, 49 * spread, 20, 20);
       if (total >= 3) astronaut(ctx, walkers, time + 2, -155 * spread, -74 * spread, 50, 23);
-      rover(ctx, walkers, time + 8.9, 153 * spread, false, flash);
+      rover(ctx, walkers, time + 8.9, 153 * spread, false, flash, terrain);
       astronaut(ctx, walkers, time + 1.1, -86 * spread, 24 * spread, 81, 29);
       if (total >= 8) astronaut(ctx, walkers, time + 1.6, 117 * spread, 176 * spread, 79, 27);
       astronaut(ctx, walkers, time + 2.25, 55 * spread, 98 * spread, 101, 36);
-      if (total >= 5) rover(ctx, walkers, time + 1.7, 154 * spread, true, flash);
+      if (total >= 5) rover(ctx, walkers, time + 1.7, 154 * spread, true, flash, terrain);
+      if (raining) rain(ctx, width, height, time);
       if (!reduce.matches)
         timer = window.setTimeout(() => {
           frame = requestAnimationFrame(render);
@@ -321,9 +410,10 @@ export function BaseCanvas({
     };
   }, [pulse]);
   return (
-    <>
+    <div className="landscape" data-terrain={terrain}>
+      <Landscape terrain={terrain} />
       <canvas className="modules" ref={scene} aria-hidden="true" />
       <canvas className="crew" data-testid="base-canvas" ref={crew} aria-hidden="true" />
-    </>
+    </div>
   );
 }

@@ -44,3 +44,43 @@ Bottom row, first cell same astronaut kneeling on one knee inspecting a small sa
 Exactly 3 items across, 2 rows down. Center each object in its square, ensure generous empty space between assets, nothing touches edges. Truly transparent background. No text, lines, borders, ground, shadows on ground, or environment.
 ## Imagen para redes (Open Graph)
 `public/og-image.jpg` (1200 × 630, JPEG) se compuso en HTML con `space.webp`, `disc.webp`, `disc98.webp`, `public/genesis.svg` y las fuentes del juego, y se capturó con Chrome sin interfaz. Las etiquetas `og:*` y `twitter:*` de `index.html` apuntan a la URL absoluta de GitHub Pages (`https://guillermo259.github.io/genesis/`); si cambia el dominio, hay que actualizarlas.
+
+## Paisajes por era
+
+Se usó la herramienta integrada de generación de imágenes con `base.webp` como referencia en las cinco ediciones. Cada imagen se convirtió a WebP de 1440 × 960 con calidad 82. El umbral del 3 % corresponde a la escarcha en las cumbres. Los demás siguen las eras del juego.
+
+Cada edición combina esta instrucción común con la descripción de su paisaje.
+
+```text
+Use case: lighting-weather. Edit this exact landscape plate for a terraforming game. Reference image is the edit target. Change only the natural environment and light. Locked camera. Exact same 3:2 landscape image, framing, scale, mountain silhouettes, composition and horizon. Preserve ALL the existing buildings in place including their warm lights, golden glass geodesic dome, dish, solar panels, white modules. Dome center at 50% horizontal, 52% vertical, width 19% of photograph, airlock threshold at y=61%. Ground in foreground between 61% and 85% must remain open FLAT traversable land for animated people and vehicles with the same tire tracks. The important environmental changes MUST be very clearly visible in the central 45% of image directly above AND below the dome, as sides are cropped on mobile. Keep left side key light and amber highlights. Photographic cinematic sci-fi realism, fine terrain texture, atmospheric depth. No text, UI, people, rovers, added foreground structures, image borders, or collage.
+```
+
+### base-frost.webp
+
+```text
+Stage 1.5: the first thaw of red Mars. Keep the deep crimson and warm orange desert at sunset but now the high rocky mesas have significant fresh snow and frost on their tops and thin white streaks of melting ice down their ravines. Visible rolling wisps of white steam between cliffs. Lavender blue cloud bands in the sky, distant warm sun. Scattered patches of glittering pale frost and broken thin ice glint between exposed red dirt and tracks in foreground. A legible contrast between fiery red regolith and snowy white ice. No plants, rivers or lakes.
+```
+
+### base-water.webp
+
+```text
+Stage 2: first rains on a cold, wet Mars. Very distinctly stormy cobalt-blue twilight after rainfall with monumental slate blue clouds, silver mist in valleys, dramatic prominent narrow white waterfalls tumbling down the central blue-grey rocky cliffs above base, blue glacial river winding through the valley behind the dome. No green, no plants, no trees. Soaked dark rocky terrain in foreground with many scattered shallow silver-blue puddles reflecting the sky and glowing orange base lights along the muddy tire tracks. Wet solid ground, no flooding across foreground, no snow. Striking cool BLUE palette, clear and luminous with warm contrast from the base.
+```
+
+### base-oxygen.webp
+
+```text
+Stage 3: oxygen spreads, the red soil is now transformed into a luminous fresh spring GREEN highland tundra. Beautiful light of early morning, pale turquoise sky and high wispy pearly clouds. All hills and valley behind central dome are covered in brilliant sunlit lime and emerald mosses and soft short grass, with charcoal rocks poking through, and a shallow winding silver-blue stream. No trees or bushes yet. Dense short natural chartreuse grass and fresh vivid green moss carpets the foreground with some patches of stone and earthy tire tracks. This is the stage of low ground cover before forests. Crisp, rich grassy textures. Keep good shadow contrast.
+```
+
+### base-life.webp
+
+```text
+Stage 4: a lush dense alpine evergreen forest grows on Mars. Scene at glowing golden hour. Stunning rich DEEP GREEN layers of wild pine and cedar trees cover the same mountain slopes from the valley up to the high ridges. Make a very distinct treeline of tall dark conifers standing just behind the dome, clearly visible along the entire width including the center, with golden rays of sunlight cutting through the trees, swirls of mist and glowing peach sky. Foreground is an open mountain meadow clearing with soft short dark green grass, patches of golden wildflowers, little white and purple flowers among rocks, earthy vehicle tracks. No tall plants in front of dome. High contrast and vibrant foliage.
+```
+
+### base-world.webp
+
+```text
+Stage 5: now a habitable Earthlike world on a clear gorgeous sunny day. This settlement is on a green grassy headland overlooking a magnificent vast sparkling bright turquoise ocean bay DIRECTLY BEHIND the dome. The ocean must be a very obvious wide horizontal band across the middle, clearly visible in central part above dome. Distant rocky green mountain islands rise from the water at both sides taking the place of the original mountains, with the middle of the cliffs opening onto the ocean horizon and a beautiful distant small coastal futuristic white city skyline on the far shore just right of center, crisp blue sky and big sunlit fluffy white clouds, birds in the distance. Keep dome unchanged, no extra buildings in foreground. Rich emerald green short grass with small colorful wildflowers and the same ground tracks across foreground. Natural sunny coastal paradise atmosphere. Clear vivid aquamarine blues and greenery, not brown.
+```

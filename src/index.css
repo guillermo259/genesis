@@ -533,24 +533,35 @@ nav.switch {
   }
 }
 .landscape {
+  --terrain-fade: linear-gradient(
+    transparent,
+    #0005 60px,
+    #000 max(23%, 104px),
+    #000 78%,
+    transparent
+  );
   inset: -65px calc(-1 * var(--pad)) -60px;
   overflow: hidden;
-  background: url(./assets/base.webp) center 61%/cover;
-  mask-image: linear-gradient(transparent, #000 23%, #000 78%, transparent);
+  mask-image: var(--terrain-fade);
 }
-.landscape:before {
-  content: '';
+.terrain {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(#67c3ff, #9ee3ff 37%, transparent 53%, #84ad63 78%);
-  mix-blend-mode: color;
-  opacity: var(--life);
+  object-fit: cover;
+  object-position: center 61%;
 }
+.terrain,
 .modules,
 .crew {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+.landscape[data-terrain='water'] .modules {
+  filter: saturate(0.75) brightness(0.87);
+}
+.landscape[data-terrain='oxygen'] .modules,
+.landscape[data-terrain='world'] .modules {
+  filter: brightness(1.21) saturate(0.82);
 }
 .combo {
   min-height: 32px;
@@ -1302,9 +1313,7 @@ dd {
     width: min(66cqw, 90cqh);
   }
   .landscape {
-    mask-image:
-      linear-gradient(transparent, #000 23%, #000 78%, transparent),
-      linear-gradient(90deg, #000 85%, transparent);
+    mask-image: var(--terrain-fade), linear-gradient(90deg, #000 85%, transparent);
     mask-composite: intersect;
   }
   footer {
