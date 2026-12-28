@@ -40,6 +40,9 @@ jobs:
       - name: Compilar para GitHub Pages
         env:
           VITE_BASE_PATH: "./"
+          # Variable del repositorio (Settings > Secrets and variables > Actions > Variables).
+          # Vacía o sin definir: el sitio se publica sin métricas.
+          VITE_GOATCOUNTER: ${{ vars.GOATCOUNTER_CODE }}
         run: npm run build
 
       - name: Asegurar .nojekyll
