@@ -1,0 +1,17 @@
+{
+  "name": "GÉNESIS · Terraformar Marte",
+  "short_name": "GÉNESIS",
+  "description": "Toca el planeta, dale aire y llévalo del rojo al azul. Juego incremental con reto diario.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#050711",
+  "theme_color": "#04060c",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
