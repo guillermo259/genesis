@@ -1,17 +1,3 @@
-export type GeneratorIconId =
-  | 'flame'
-  | 'mirror'
-  | 'factory'
-  | 'drop'
-  | 'cloud'
-  | 'cells'
-  | 'dome'
-  | 'tree'
-  | 'comet'
-  | 'wave'
-  | 'shield'
-  | 'city';
-
 export interface GeneratorDef {
   id: string;
   name: string;
@@ -19,8 +5,6 @@ export interface GeneratorDef {
   prod: number;
   blurb: string;
   hue: string;
-  icon: GeneratorIconId;
-  orbitType: 'surface' | 'mirror' | 'satellite' | 'ring';
 }
 
 export interface EraDef {
@@ -28,9 +12,6 @@ export interface EraDef {
   from: number;
   to: number;
   tag: string;
-  laserCore: string;
-  laserGlow: string;
-  nebulaTint: [number, number, number];
 }
 
 export interface MilestoneDef {
@@ -51,8 +32,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 0.5,
     blurb: 'Calienta el suelo rojo.',
     hue: '#ff7b4a',
-    icon: 'flame',
-    orbitType: 'surface',
   },
   {
     id: 'orbital-mirror',
@@ -61,8 +40,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 3,
     blurb: 'Enfoca el sol sobre los polos.',
     hue: '#f5c542',
-    icon: 'mirror',
-    orbitType: 'mirror',
   },
   {
     id: 'co2-factory',
@@ -71,8 +48,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 15,
     blurb: 'Espesa la atmósfera.',
     hue: '#94a3b8',
-    icon: 'factory',
-    orbitType: 'surface',
   },
   {
     id: 'polar-melter',
@@ -81,8 +56,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 80,
     blurb: 'Libera el agua dormida.',
     hue: '#38bdf8',
-    icon: 'drop',
-    orbitType: 'satellite',
   },
   {
     id: 'cloud-generator',
@@ -91,8 +64,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 450,
     blurb: 'La primera lluvia se acerca.',
     hue: '#7dd3fc',
-    icon: 'cloud',
-    orbitType: 'satellite',
   },
   {
     id: 'cyanobacteria',
@@ -101,8 +72,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 2600,
     blurb: 'Oxígeno, célula a célula.',
     hue: '#34d399',
-    icon: 'cells',
-    orbitType: 'surface',
   },
   {
     id: 'greenhouse-dome',
@@ -111,8 +80,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 15000,
     blurb: 'Verde bajo cristal.',
     hue: '#10b981',
-    icon: 'dome',
-    orbitType: 'surface',
   },
   {
     id: 'martian-forest',
@@ -121,8 +88,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 90000,
     blurb: 'Raíces en otro mundo.',
     hue: '#4ade80',
-    icon: 'tree',
-    orbitType: 'surface',
   },
   {
     id: 'comet-catcher',
@@ -131,8 +96,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 550000,
     blurb: 'Trae océanos del cielo.',
     hue: '#fbbf24',
-    icon: 'comet',
-    orbitType: 'mirror',
   },
   {
     id: 'artificial-ocean',
@@ -141,8 +104,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 3500000,
     blurb: 'Marte aprende a llover.',
     hue: '#0ea5e9',
-    icon: 'wave',
-    orbitType: 'satellite',
   },
   {
     id: 'magnetosphere',
@@ -151,8 +112,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 22000000,
     blurb: 'Un escudo para el aire nuevo.',
     hue: '#818cf8',
-    icon: 'shield',
-    orbitType: 'ring',
   },
   {
     id: 'open-city',
@@ -161,8 +120,6 @@ export const GENERATORS: readonly GeneratorDef[] = [
     prod: 150000000,
     blurb: 'Respirar sin traje.',
     hue: '#fb923c',
-    icon: 'city',
-    orbitType: 'ring',
   },
 ];
 
@@ -185,57 +142,51 @@ export const ERAS: readonly EraDef[] = [
     from: 0,
     to: 10,
     tag: 'Despertar el planeta frío',
-    laserCore: '#fff2d6',
-    laserGlow: '#ff6b35',
-    nebulaTint: [185, 72, 34],
   },
   {
     name: 'Era del Agua',
     from: 10,
     to: 30,
     tag: 'El hielo vuelve a fluir',
-    laserCore: '#e0f7ff',
-    laserGlow: '#38bdf8',
-    nebulaTint: [24, 118, 178],
   },
   {
     name: 'Era del Oxígeno',
     from: 30,
     to: 55,
     tag: 'El suelo se tiñe de verde',
-    laserCore: '#dcffe9',
-    laserGlow: '#34d399',
-    nebulaTint: [22, 138, 98],
   },
   {
     name: 'Era de la Vida',
     from: 55,
     to: 80,
     tag: 'Bosques y cúpulas habitadas',
-    laserCore: '#fef9c3',
-    laserGlow: '#f5c542',
-    nebulaTint: [72, 146, 68],
   },
   {
     name: 'Era del Nuevo Mundo',
     from: 80,
     to: 100,
     tag: 'Océanos y cielo azul',
-    laserCore: '#ffffff',
-    laserGlow: '#60a5fa',
-    nebulaTint: [46, 136, 224],
   },
 ];
 
 export const MILESTONES: readonly MilestoneDef[] = [
   { pct: 2, name: 'El hielo empieza a brillar' },
-  { pct: 5, name: 'Temperatura a −40 °C' },
+  { pct: 3, name: 'Escarcha en las cumbres' },
+  { pct: 4, name: 'Vapor en el ecuador' },
+  { pct: 5, name: 'Deshielo de los polos' },
+  { pct: 6, name: 'Niebla sobre los valles' },
+  { pct: 7, name: 'Nubes en el monte Olimpo' },
+  { pct: 8, name: 'Primeras tormentas' },
+  { pct: 9, name: 'Cielo cubierto' },
+  { pct: 9.5, name: 'Gotas en suspensión' },
   { pct: 10, name: 'La primera lluvia' },
   { pct: 16, name: 'Ríos en el valle Marineris' },
   { pct: 23, name: 'Lagos en el cráter Gale' },
+  { pct: 27, name: 'Humedales en Jezero' },
   { pct: 30, name: 'Musgo sobre el regolito' },
   { pct: 38, name: 'Aire que ya huele a tierra' },
   { pct: 46, name: 'Praderas de altura' },
+  { pct: 50, name: 'Árboles en los cañones' },
   { pct: 55, name: 'El primer bosque' },
   { pct: 63, name: 'Cúpulas habitadas' },
   { pct: 71, name: 'Nubes permanentes' },
@@ -247,14 +198,6 @@ export const MILESTONES: readonly MilestoneDef[] = [
 ];
 
 export const PRESTIGE_LADDER: readonly number[] = [1, 2, 3, 5, 8, 12];
-export const PRESTIGE_ESTIMATES: readonly string[] = [
-  '4 horas',
-  '2 horas',
-  '1 h 20 min',
-  '48 min',
-  '30 min',
-  '20 min',
-];
 export const TAP_BASE_BY_ERA: readonly number[] = [1, 5, 25, 120, 600];
 
 export const SAVE_KEY = 'genesis-terraformar-marte-v1';
@@ -266,6 +209,9 @@ export const COMBO_MAX_MULT = 5;
 export const BOOST_MULTIPLIER = 7;
 export const BOOST_DURATION_MS = 15000;
 
+export const CHARGE_TAPS = 25;
+export const TARGET_DURATION_MS = 4000;
+export const TARGET_BONUSES = [10, 15, 20] as const;
 export const CRIT_BASE_CHANCE = 0.08;
 export const CRIT_MULTIPLIER = 5;
 export const STORM_DEBUFF_MULT = 0.5;
@@ -312,12 +258,7 @@ export const SYNERGIES: readonly SynergyDef[] = [
 ];
 
 export type PrestigePerkId =
-  | 'crit_boost'
-  | 'auto_drone'
-  | 'meteor_magnet'
-  | 'synergy_amp'
-  | 'combo_hold'
-  | 'headstart';
+  'crit_boost' | 'auto_drone' | 'meteor_magnet' | 'synergy_amp' | 'combo_hold' | 'headstart';
 
 export interface PrestigePerkDef {
   id: PrestigePerkId;
@@ -371,4 +312,3 @@ export const PRESTIGE_PERKS: readonly PrestigePerkDef[] = [
     maxLevel: 1,
   },
 ];
-

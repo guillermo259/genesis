@@ -23,10 +23,10 @@ test('comboNoteFreq ascends monotonically along the D-major pentatonic scale', (
 });
 
 test('ambientProfileFor crossfades between orbit, base, eras, and storms', () => {
-  const orbit0 = ambientProfileFor('orbit', 0, false, false);
-  const base0 = ambientProfileFor('base', 0, false, false);
-  const baseStorm = ambientProfileFor('base', 0, true, false);
-  const orbit4 = ambientProfileFor('orbit', 4, false, false);
+  const orbit0 = ambientProfileFor('orbit', 0, false);
+  const base0 = ambientProfileFor('base', 0, false);
+  const baseStorm = ambientProfileFor('base', 0, true);
+  const orbit4 = ambientProfileFor('orbit', 4, false);
 
   assert.ok(base0.windGain > orbit0.windGain);
   assert.ok(baseStorm.windGain > base0.windGain);

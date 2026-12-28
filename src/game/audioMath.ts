@@ -1,11 +1,11 @@
 /** Pure, unit-tested math helpers for the procedural sci-fi audio engine. */
 
-// D major pentatonic spanning two octaves for euphoric, never-clashing combo sparkles
+// Pitches for successive combo levels
 export const COMBO_SCALE_HZ: readonly number[] = [
   587.33, // D5
   659.25, // E5
   739.99, // F#5
-  880.0,  // A5
+  880.0, // A5
   987.77, // B5
   1174.66, // D6
   1318.51, // E6
@@ -44,18 +44,8 @@ export function ambientProfileFor(
   view: 'orbit' | 'base',
   eraIdx: number,
   stormActive: boolean,
-  isTitle: boolean
 ): AmbientProfile {
   const era = Math.max(0, Math.min(4, Math.floor(eraIdx)));
-  if (isTitle) {
-    return {
-      padCutoffHz: 320,
-      padGain: 0.042,
-      shimmerGain: 0.012,
-      windCutoffHz: 240,
-      windGain: 0.008,
-    };
-  }
   const eraOpen = era * 70;
   if (view === 'base') {
     return {

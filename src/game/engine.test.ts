@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  affordableCount,
+  upgradeOptions,
   autoDroneRate,
   baseProduction,
   bulkCost,
+  buyGenerator,
+  isCharged,
+  productionGain,
+  shortNumber,
   calculateOfflineGain,
   comboMaxMult,
-  comboMultiplierFromCount,
   comboWindowMs,
   createPrestigeReset,
   critChance,
@@ -18,15 +21,15 @@ import {
   fmtDuration,
   formatTemp,
   freshSave,
+  goals,
   nextCost,
   parseSave,
   pctFromTotal,
   prestigeMultiplier,
-  productionPerSec,
+  createRates,
   purchasePerk,
-  recommendedIndex,
+  recommend,
   synergyInfoFor,
-  tapValue,
   totalForPct,
 } from './engine';
 import { GOAL_TOTAL, OFFLINE_CAP_SEC, PG_PER_PRESTIGE } from './data';
@@ -67,20 +70,22 @@ test('generator costs scale at 15% and production doubles at 10, 25, 50, 100', (
 
 test('recommended upgrade highlights affordable new generator and counts affordable', () => {
   const counts = Array(12).fill(0);
-  assert.equal(recommendedIndex(counts, 0), 0);
+  assert.equal(recommend(upgradeOptions(counts), 0).choice.idx, 0);
   counts[0] = 5;
-  assert.equal(recommendedIndex(counts, 65), 1);
-  assert.equal(affordableCount(counts, 65), 2);
+  assert.equal(recommend(upgradeOptions(counts), 65).choice.idx, 1);
+  assert.equal(recommend(upgradeOptions(counts), 65).affordable, 2);
 });
 
 test('combo multiplier and golden comet boost multiply tap and idle output', () => {
   const counts = [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   assert.equal(baseProduction(counts), 10); // 10 * 0.5 * 2 (doubling at 10)
-  assert.equal(productionPerSec(counts, 1, false), 20);
-  assert.equal(productionPerSec(counts, 1, true), 140);
-  assert.equal(comboMultiplierFromCount(0), 1);
-  assert.equal(comboMultiplierFromCount(100), 5);
-  assert.ok(tapValue(0, counts, 0, 5, true) > tapValue(0, counts, 0, 1, false));
+  const rates = createRates({ counts, prestige: 1, perks: {} });
+  assert.equal(rates.production(false), 20);
+  assert.equal(rates.production(true), 140);
+  assert.equal(rates.combo(0), 1);
+  assert.equal(rates.combo(100), 5);
+  assert.equal(createRates({ counts, prestige: 1, perks: { combo_hold: 1 } }).combo(100), 6.5);
+  assert.ok(rates.tap(0, 5, true) > rates.tap(0, 1, false));
 });
 
 test('offline calculation protects against clock rollback and caps at 2 hours', () => {
@@ -106,8 +111,15 @@ test('save parsing sanitizes corrupt/negative values and prestige resets run cle
   const now = 5_000;
   assert.equal(parseSave('not-json', now), null);
   const parsed = parseSave(
-    JSON.stringify({ v: 1, atmosphere: -50, totalRun: 250, counts: [3.9, -2], prestige: 1, sound: false }),
-    now
+    JSON.stringify({
+      v: 1,
+      atmosphere: -50,
+      totalRun: 250,
+      counts: [3.9, -2],
+      prestige: 1,
+      sound: false,
+    }),
+    now,
   );
   assert.ok(parsed);
   assert.equal(parsed.atmosphere, 0);
@@ -140,14 +152,11 @@ test('synergies amplify linked generators and prestige amp perk scales them furt
   assert.equal(synAmp.bonusPct, 45);
 });
 
-test('critical hits, storm debuff, and event bonuses behave predictably', () => {
+test('storm debuff and event bonuses behave predictably', () => {
   const counts = [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const normalTap = tapValue(0, counts, 0, 1, false, {}, false);
-  const critTap = tapValue(0, counts, 0, 1, false, {}, true);
-  assert.equal(critTap, normalTap * 5);
-
-  const normalRate = productionPerSec(counts, 0, false, {}, false);
-  const stormRate = productionPerSec(counts, 0, false, {}, true);
+  const rates = createRates({ counts, prestige: 0, perks: {} });
+  const normalRate = rates.production(false);
+  const stormRate = rates.production(false, true);
   assert.equal(stormRate, normalRate * 0.5);
 
   const meteorBase = eventBonusAtmosphere('meteor', 10, 0, {});
@@ -187,4 +196,102 @@ test('Spanish number, duration, and temperature formatting', () => {
   assert.equal(fmtDuration(3600), '1 h');
   assert.equal(formatTemp(0), '−63 °C');
   assert.equal(formatTemp(100), '15 °C');
+});
+
+test('locked generators cannot be bought even with sufficient atmosphere', () => {
+  const save = freshSave(0);
+  save.atmosphere = 10000;
+  assert.equal(buyGenerator(save, 2, 10), false);
+  assert.equal(save.atmosphere, 10000);
+  assert.equal(save.counts[2], 0);
+  assert.equal(buyGenerator(save, 0, 1), true);
+  assert.equal(buyGenerator(save, 1, 1), true);
+  assert.equal(save.atmosphere, 9930);
+  assert.equal(save.totalRun, 0);
+});
+
+test('bulk previews include doublings and synergy changes without mutating counts', () => {
+  const save = freshSave(0);
+  save.counts[0] = 10;
+  const cost = bulkCost(1, 0, 10);
+  save.atmosphere = cost - 1;
+  assert.equal(buyGenerator(save, 1, 10), false);
+  const before = baseProduction(save.counts);
+  const preview = productionGain(1, save.counts, 10);
+  assert.equal(preview, 75);
+  assert.equal(save.counts[1], 0);
+  save.atmosphere = cost;
+  assert.equal(buyGenerator(save, 1, 10), true);
+  assert.equal(save.atmosphere, 0);
+  assert.equal(baseProduction(save.counts) - before, preview);
+});
+
+test('one-tap buying prioritizes an affordable item even if the next machine is more efficient', () => {
+  const save = freshSave(0);
+  save.counts[0] = 1;
+  assert.equal(recommend(upgradeOptions(save.counts), 12).choice.idx, 0);
+  assert.equal(recommend(upgradeOptions(save.counts), 60).choice.idx, 1);
+});
+
+test('the guaranteed critical hit carries over across sessions', () => {
+  const save = freshSave(0);
+  save.taps = 24;
+  assert.equal(isCharged(parseSave(JSON.stringify(save))!.taps), true);
+  assert.equal(isCharged(25), false);
+  assert.equal(isCharged(49), true);
+});
+
+test('compact prices keep nonzero digits and Spanish decimal separators', () => {
+  assert.equal(shortNumber(2000), '2 mil');
+  assert.equal(shortNumber(2100), '2,1 mil');
+  assert.equal(shortNumber(2050), '2,05 mil');
+  assert.equal(shortNumber(150000000), '150 M');
+});
+
+test('invalid saved numbers and an inconsistent completion flag cannot unlock prestige', () => {
+  const save = parseSave('{"v":1,"counts":[1e999],"totalRun":"Infinity","completedRun":true}');
+  assert.equal(save?.counts[0], 0);
+  assert.equal(save?.totalRun, 0);
+  assert.equal(save?.completedRun, false);
+  assert.equal(save?.haptics, true);
+});
+
+test('inventory snapshots keep the correct rates before and after a purchase', () => {
+  const save = freshSave(0);
+  save.atmosphere = 100;
+  const before = createRates(save);
+  assert.equal(buyGenerator(save, 0, 1), true);
+  const after = createRates(save);
+  assert.equal(before.production(false), 0);
+  assert.equal(after.production(false), 0.5);
+  assert.equal(after.tap(0, 1, false), 1.0075);
+  assert.equal(after.tap(1, 5, true), (5 + 0.5 * 0.015) * 5 * 7);
+  assert.equal(after.production(true, true), 1.75);
+});
+
+test('intermediate goals respect the original pace and percentage boundaries', () => {
+  let previous = 0;
+  for (const goal of goals) {
+    assert.ok(goal.total > previous);
+    assert.ok(Math.abs(pctFromTotal(goal.total) - goal.pct) < 0.00001);
+    previous = goal.total;
+  }
+  assert.equal(previous, GOAL_TOTAL);
+  assert.equal(totalForPct(10), 2.7e10);
+  assert.equal(totalForPct(55), 1.4e14);
+});
+
+test('small rounding artifacts do not hide a production increase', () => {
+  assert.equal(fmt(119.99999999999994), '120');
+  assert.equal(fmt(119.9), '119');
+});
+
+test('recommendations flag the next double without spending atmosphere', () => {
+  const s = freshSave(0);
+  s.counts[0] = 9;
+  const choice = recommend(upgradeOptions(s.counts), 40).choice;
+  assert.equal(choice.idx, 0);
+  assert.equal(choice.doubles, true);
+  assert.equal(choice.level, 10);
+  assert.equal(s.counts[0], 9);
 });

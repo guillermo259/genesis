@@ -1,10 +1,10 @@
 import {
   BOOST_MULTIPLIER,
+  CHARGE_TAPS,
   COMBO_MAX_MULT,
   COMBO_WINDOW_MS,
   COST_GROWTH,
   CRIT_BASE_CHANCE,
-  CRIT_MULTIPLIER,
   ERA_POINTS,
   ERAS,
   GENERATORS,
@@ -13,7 +13,7 @@ import {
   OFFLINE_CAP_SEC,
   OFFLINE_RATE,
   PG_PER_PRESTIGE,
-  PRESTIGE_ESTIMATES,
+  MILESTONES,
   PRESTIGE_LADDER,
   PRESTIGE_PERKS,
   STORM_DEBUFF_MULT,
@@ -36,6 +36,8 @@ export interface SaveState {
   activeSecRun: number;
   activeSecAll: number;
   taps: number;
+  targetsHit: number;
+  bestChain: number;
   cometsCaught: number;
   meteorsIntercepted: number;
   podsClaimed: number;
@@ -43,6 +45,7 @@ export interface SaveState {
   completedRun: boolean;
   sound: boolean;
   ambience: boolean;
+  haptics: boolean;
   lastSeen: number;
   updatedAt: number;
 }
@@ -91,7 +94,7 @@ export function comboMaxMult(perks?: PerkLevels): number {
 export function synergyInfoFor(
   idx: number,
   counts: readonly number[],
-  perks?: PerkLevels
+  perks?: PerkLevels,
 ): SynergyInfo | null {
   const syn = SYNERGIES.find((s) => s.targetIdx === idx);
   if (!syn) return null;
@@ -111,7 +114,7 @@ export function synergyInfoFor(
 export function synergyMultiplierFor(
   idx: number,
   counts: readonly number[],
-  perks?: PerkLevels
+  perks?: PerkLevels,
 ): number {
   return synergyInfoFor(idx, counts, perks)?.multiplier ?? 1;
 }
@@ -122,41 +125,32 @@ export function prestigeMultiplier(level: number): number {
   return Math.round(12 * Math.pow(1.6, safe - 5));
 }
 
-export function prestigeEstimate(level: number): string {
-  return PRESTIGE_ESTIMATES[level] || 'menos de 20 min';
-}
+// Share the logarithmic scale between the HUD and the simulation. Only the
+// player's total changes during a tick, never the endpoints of an era.
+const scale = ERA_POINTS.slice(1).map((hi, i) => {
+  const lo = ERA_POINTS[i];
+  const start = Math.log10(Math.max(1, lo.total));
+  return { lo, hi, start, slope: (hi.pct - lo.pct) / (Math.log10(hi.total) - start) };
+});
 
 export function pctFromTotal(total: number): number {
-  if (total <= 0) return 0;
-  if (total >= GOAL_TOTAL) return 100;
-  for (let i = 1; i < ERA_POINTS.length; i++) {
-    const hi = ERA_POINTS[i];
-    const lo = ERA_POINTS[i - 1];
-    if (total <= hi.total) {
-      const loLog = Math.log10(Math.max(lo.total, 1));
-      const hiLog = Math.log10(hi.total);
-      const t = (Math.log10(Math.max(total, 1)) - loLog) / (hiLog - loLog);
-      return lo.pct + Math.min(1, Math.max(0, t)) * (hi.pct - lo.pct);
-    }
+  if (total <= 1) return 0;
+  for (const { lo, hi, start, slope } of scale) {
+    if (total < hi.total) return lo.pct + (Math.log10(total) - start) * slope;
   }
   return 100;
 }
 
 export function totalForPct(pct: number): number {
   if (pct <= 0) return 0;
-  if (pct >= 100) return GOAL_TOTAL;
-  for (let i = 1; i < ERA_POINTS.length; i++) {
-    const hi = ERA_POINTS[i];
-    const lo = ERA_POINTS[i - 1];
-    if (pct <= hi.pct) {
-      const loLog = Math.log10(Math.max(lo.total, 1));
-      const hiLog = Math.log10(hi.total);
-      const t = (pct - lo.pct) / (hi.pct - lo.pct);
-      return Math.pow(10, loLog + t * (hiLog - loLog));
-    }
+  for (const { lo, hi, start, slope } of scale) {
+    if (pct === hi.pct) return hi.total;
+    if (pct < hi.pct) return 10 ** (start + (pct - lo.pct) / slope);
   }
   return GOAL_TOTAL;
 }
+
+export const goals = MILESTONES.map((m) => ({ ...m, total: totalForPct(m.pct) }));
 
 export function eraIndex(pct: number): number {
   for (let i = ERAS.length - 1; i >= 0; i--) {
@@ -184,7 +178,7 @@ export function unitProd(
   idx: number,
   count: number,
   counts?: readonly number[],
-  perks?: PerkLevels
+  perks?: PerkLevels,
 ): number {
   const base = GENERATORS[idx].prod * Math.pow(2, doublings(count));
   const syn = counts ? synergyMultiplierFor(idx, counts, perks) : 1;
@@ -195,7 +189,7 @@ export function genProd(
   idx: number,
   count: number,
   counts?: readonly number[],
-  perks?: PerkLevels
+  perks?: PerkLevels,
 ): number {
   return unitProd(idx, count, counts, perks) * count;
 }
@@ -208,52 +202,35 @@ export function baseProduction(counts: readonly number[], perks?: PerkLevels): n
   return sum;
 }
 
-export function productionPerSec(
-  counts: readonly number[],
-  prestige: number,
-  boostActive: boolean,
-  perks?: PerkLevels,
-  stormActive = false
-): number {
-  return (
-    baseProduction(counts, perks) *
-    prestigeMultiplier(prestige) *
-    (boostActive ? BOOST_MULTIPLIER : 1) *
-    (stormActive ? STORM_DEBUFF_MULT : 1)
-  );
-}
-
-export function comboMultiplierFromCount(combo: number, perks?: PerkLevels): number {
-  if (combo <= 0) return 1;
-  return Math.min(comboMaxMult(perks), 1 + combo * 0.1);
-}
-
-export function tapValue(
-  totalRun: number,
-  counts: readonly number[],
-  prestige: number,
-  comboMult: number,
-  boostActive: boolean,
-  perks?: PerkLevels,
-  isCrit = false
-): number {
-  const p = pctFromTotal(totalRun);
-  const era = eraIndex(p);
-  const base = TAP_BASE_BY_ERA[era] + baseProduction(counts, perks) * 0.015;
-  return (
-    base *
-    prestigeMultiplier(prestige) *
-    Math.max(1, comboMult) *
-    (boostActive ? BOOST_MULTIPLIER : 1) *
-    (isCrit ? CRIT_MULTIPLIER : 1)
-  );
+// Rebuild on inventory or perk changes, never on a tap or a timer tick.
+export function createRates({
+  counts,
+  prestige,
+  perks,
+}: Pick<SaveState, 'counts' | 'prestige' | 'perks'>) {
+  const base = baseProduction(counts, perks);
+  const permanent = prestigeMultiplier(prestige);
+  const maxCombo = comboMaxMult(perks);
+  const taps = TAP_BASE_BY_ERA.map((value) => (value + base * 0.015) * permanent);
+  const multiplier = (boosted: boolean, storm: boolean) =>
+    permanent * (boosted ? BOOST_MULTIPLIER : 1) * (storm ? STORM_DEBUFF_MULT : 1);
+  return {
+    multiplier,
+    production: (boosted: boolean, storm = false) => base * multiplier(boosted, storm),
+    tap: (era: number, combo: number, boosted: boolean) =>
+      taps[era] * combo * (boosted ? BOOST_MULTIPLIER : 1),
+    critChance: critChance(perks),
+    combo: (count: number) => Math.min(maxCombo, 1 + count * 0.1),
+    comboWindow: comboWindowMs(perks),
+    drones: autoDroneRate(perks),
+  };
 }
 
 export function eventBonusAtmosphere(
   kind: 'meteor' | 'pod' | 'repair',
   perSec: number,
   totalRun: number,
-  perks?: PerkLevels
+  perks?: PerkLevels,
 ): number {
   const mult = eventRewardMultiplier(perks);
   const p = pctFromTotal(totalRun);
@@ -274,58 +251,83 @@ export function bulkCost(idx: number, count: number, qty: number): number {
   return sum;
 }
 
-export function marginalGain(
-  idx: number,
-  count: number,
-  counts?: readonly number[],
-  perks?: PerkLevels
-): number {
-  return (
-    genProd(idx, count + 1, counts, perks) - genProd(idx, count, counts, perks)
-  );
+export function isCharged(taps: number): boolean {
+  return (taps + 1) % CHARGE_TAPS === 0;
 }
 
-export function recommendedIndex(counts: readonly number[], atmosphere: number): number {
-  let firstUnowned = -1;
-  for (let i = 0; i < GENERATORS.length; i++) {
-    if ((counts[i] || 0) === 0) {
-      firstUnowned = i;
-      break;
+// Include the production of linked generators and any doublings in a bulk purchase.
+export function productionGain(
+  idx: number,
+  counts: readonly number[],
+  qty: number,
+  perks?: PerkLevels,
+) {
+  const next = [...counts];
+  next[idx] += qty;
+  let gain = genProd(idx, next[idx], next, perks) - genProd(idx, counts[idx], counts, perks);
+  for (const { sourceIdx, targetIdx } of SYNERGIES) {
+    if (idx === sourceIdx) {
+      gain +=
+        genProd(targetIdx, counts[targetIdx], next, perks) -
+        genProd(targetIdx, counts[targetIdx], counts, perks);
     }
   }
-  const limit = firstUnowned === -1 ? GENERATORS.length - 1 : firstUnowned;
-  if (firstUnowned > 0 && atmosphere >= nextCost(firstUnowned, 0)) {
-    return firstUnowned;
+  return gain;
+}
+
+export function buyGenerator(save: SaveState, idx: number, qty: 1 | 10): boolean {
+  if (!GENERATORS[idx] || !isGeneratorUnlocked(idx, save.counts)) return false;
+  const cost = bulkCost(idx, save.counts[idx], qty);
+  if (save.atmosphere < cost) return false;
+  save.atmosphere -= cost;
+  save.counts = save.counts.slice();
+  save.counts[idx] += qty;
+  return true;
+}
+
+export function upgradeOptions(counts: readonly number[], perks?: PerkLevels) {
+  return GENERATORS.flatMap((_, idx) => {
+    if (!isGeneratorUnlocked(idx, counts)) return [];
+    const count = counts[idx];
+    const cost = nextCost(idx, count);
+    const gain = productionGain(idx, counts, 1, perks);
+    return [
+      {
+        idx,
+        cost,
+        gain,
+        score: cost / gain,
+        discovery: count === 0,
+        level: count + 1,
+        doubles: nextDoublingTarget(count) === count + 1,
+      },
+    ];
+  });
+}
+
+// One scan per balance change, including the badge count. No pricing math here.
+export function recommend(options: ReturnType<typeof upgradeOptions>, balance: number) {
+  let choice = options[0];
+  let affordable = 0;
+  for (const option of options) {
+    if (option.cost <= balance) {
+      if (!affordable || option.discovery || (!choice.discovery && option.score < choice.score))
+        choice = option;
+      affordable++;
+    } else if (!affordable && option.score < choice.score) choice = option;
   }
-  let best = 0;
-  let bestScore = Infinity;
-  for (let j = 0; j <= limit; j++) {
-    const score = nextCost(j, counts[j] || 0) / marginalGain(j, counts[j] || 0, counts);
-    if (score < bestScore) {
-      bestScore = score;
-      best = j;
-    }
-  }
-  return best;
+  return { choice, affordable };
 }
 
 export function isGeneratorUnlocked(idx: number, counts: readonly number[]): boolean {
   return idx === 0 || (counts[idx - 1] || 0) > 0 || (counts[idx] || 0) > 0;
 }
 
-export function affordableCount(counts: readonly number[], atmosphere: number): number {
-  let n = 0;
-  for (let i = 0; i < GENERATORS.length; i++) {
-    if (isGeneratorUnlocked(i, counts) && atmosphere >= nextCost(i, counts[i] || 0)) {
-      n++;
-    }
-  }
-  return n;
-}
-
 export function fmt(n: number): string {
   if (!Number.isFinite(n)) return '∞';
-  const abs = Math.max(0, n);
+  // Remove floating-point residue from differences such as 119.99999999999994.
+  const rounded = Math.round(n);
+  const abs = Math.max(0, Math.abs(n - rounded) < 1e-8 ? rounded : n);
   if (abs < 1000) {
     if (abs < 10 && abs % 1 !== 0) {
       return abs.toFixed(1).replace('.', ',');
@@ -340,6 +342,13 @@ export function fmt(n: number): string {
   }
   const dec = v < 10 ? 2 : v < 100 ? 1 : 0;
   return v.toFixed(dec).replace('.', ',') + SUFFIXES[tier];
+}
+
+// Drop insignificant zeros so the price fits in a single line on small phones.
+export function shortNumber(n: number): string {
+  return fmt(n)
+    .replace(/,([1-9])0(?= |$)/, ',$1')
+    .replace(/,0+(?= |$)/, '');
 }
 
 export function fmtDuration(sec: number): string {
@@ -374,6 +383,8 @@ export function freshSave(now: number): SaveState {
     activeSecRun: 0,
     activeSecAll: 0,
     taps: 0,
+    targetsHit: 0,
+    bestChain: 0,
     cometsCaught: 0,
     meteorsIntercepted: 0,
     podsClaimed: 0,
@@ -381,9 +392,15 @@ export function freshSave(now: number): SaveState {
     completedRun: false,
     sound: true,
     ambience: true,
+    haptics: true,
     lastSeen: now,
     updatedAt: now,
   };
+}
+
+function nonnegative(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
 }
 
 export function parseSave(json: string | null, now: number = Date.now()): SaveState | null {
@@ -393,7 +410,7 @@ export function parseSave(json: string | null, now: number = Date.now()): SaveSt
     if (!raw || raw.v !== 1 || !Array.isArray(raw.counts)) return null;
     const base = freshSave(now);
     const counts = GENERATORS.map((_, i) =>
-      Math.max(0, Math.floor(Number(raw.counts?.[i]) || 0))
+      Math.min(2000, Math.floor(nonnegative(raw.counts?.[i]))),
     );
     const perks: PerkLevels = {};
     if (raw.perks && typeof raw.perks === 'object') {
@@ -406,28 +423,31 @@ export function parseSave(json: string | null, now: number = Date.now()): SaveSt
     }
     return {
       ...base,
-      atmosphere: Math.max(0, Number(raw.atmosphere) || 0),
-      totalRun: Math.max(0, Number(raw.totalRun) || 0),
+      atmosphere: nonnegative(raw.atmosphere),
+      totalRun: nonnegative(raw.totalRun),
       counts,
-      prestige: Math.max(0, Math.floor(Number(raw.prestige) || 0)),
-      genesisPoints: Math.max(0, Math.floor(Number(raw.genesisPoints) || 0)),
+      prestige: Math.min(1000, Math.floor(nonnegative(raw.prestige))),
+      genesisPoints: Math.floor(nonnegative(raw.genesisPoints)),
       perks,
       bestTimeSec:
         typeof raw.bestTimeSec === 'number' && Number.isFinite(raw.bestTimeSec)
           ? Math.max(0, raw.bestTimeSec)
           : null,
-      activeSecRun: Math.max(0, Number(raw.activeSecRun) || 0),
-      activeSecAll: Math.max(0, Number(raw.activeSecAll) || 0),
-      taps: Math.max(0, Math.floor(Number(raw.taps) || 0)),
-      cometsCaught: Math.max(0, Math.floor(Number(raw.cometsCaught) || 0)),
-      meteorsIntercepted: Math.max(0, Math.floor(Number(raw.meteorsIntercepted) || 0)),
-      podsClaimed: Math.max(0, Math.floor(Number(raw.podsClaimed) || 0)),
-      repairsDone: Math.max(0, Math.floor(Number(raw.repairsDone) || 0)),
-      completedRun: Boolean(raw.completedRun),
+      activeSecRun: nonnegative(raw.activeSecRun),
+      activeSecAll: nonnegative(raw.activeSecAll),
+      taps: Math.floor(nonnegative(raw.taps)),
+      targetsHit: Math.floor(nonnegative(raw.targetsHit)),
+      bestChain: Math.floor(nonnegative(raw.bestChain)),
+      cometsCaught: Math.floor(nonnegative(raw.cometsCaught)),
+      meteorsIntercepted: Math.floor(nonnegative(raw.meteorsIntercepted)),
+      podsClaimed: Math.floor(nonnegative(raw.podsClaimed)),
+      repairsDone: Math.floor(nonnegative(raw.repairsDone)),
+      completedRun: nonnegative(raw.totalRun) >= GOAL_TOTAL,
       sound: typeof raw.sound === 'boolean' ? raw.sound : true,
+      haptics: typeof raw.haptics === 'boolean' ? raw.haptics : true,
       ambience: typeof raw.ambience === 'boolean' ? raw.ambience : true,
-      lastSeen: Math.max(0, Number(raw.lastSeen) || now),
-      updatedAt: Math.max(0, Number(raw.updatedAt) || now),
+      lastSeen: nonnegative(raw.lastSeen) || now,
+      updatedAt: nonnegative(raw.updatedAt) || now,
     };
   } catch {
     return null;
@@ -467,9 +487,7 @@ export function calculateOfflineGain(save: SaveState, now: number): OfflineGainR
 
 export function createPrestigeReset(save: SaveState, now: number): SaveState {
   const best =
-    save.bestTimeSec === null
-      ? save.activeSecRun
-      : Math.min(save.bestTimeSec, save.activeSecRun);
+    save.bestTimeSec === null ? save.activeSecRun : Math.min(save.bestTimeSec, save.activeSecRun);
   const counts = GENERATORS.map(() => 0);
   if (perkLevel(save.perks, 'headstart') > 0) {
     counts[0] = 3;
@@ -489,4 +507,3 @@ export function createPrestigeReset(save: SaveState, now: number): SaveState {
     updatedAt: now,
   };
 }
-

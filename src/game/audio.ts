@@ -1,6 +1,6 @@
 import { ambientProfileFor, comboNoteFreq, panFromClientX } from './audioMath';
 
-export type AmbientView = 'orbit' | 'base' | 'title';
+export type AmbientView = 'orbit' | 'base';
 
 interface AmbientRig {
   bus: GainNode;
@@ -23,16 +23,19 @@ class SciFiAudioEngine {
   private enabled = true;
   private ambienceEnabled = true;
   private suspended = false;
-  private ambientView: AmbientView = 'title';
+  private ambientView: AmbientView = 'orbit';
   private ambientEra = 0;
   private ambientStorm = false;
 
+  haptics = true;
   private lastVibrate = 0;
   private lastDroneAt = 0;
   private comboStep = 0;
 
   setEnabled(on: boolean) {
+    if (this.enabled === on) return;
     this.enabled = on;
+    if (!on && this.ctx) this.ctx.suspend().catch(() => {});
     this.applyMasterState();
   }
 
@@ -43,6 +46,10 @@ class SciFiAudioEngine {
 
   setSuspended(hidden: boolean) {
     this.suspended = hidden;
+    if (this.ctx) {
+      if (hidden) this.ctx.suspend().catch(() => {});
+      else if (this.enabled) this.ctx.resume().catch(() => {});
+    }
     this.applyMasterState();
   }
 
@@ -278,19 +285,13 @@ class SciFiAudioEngine {
     const profile = ambientProfileFor(
       viewKey,
       this.ambientEra,
-      this.ambientStorm,
-      this.ambientView === 'title'
+      this.ambientStorm
     );
     this.ambient.padFilter.frequency.setTargetAtTime(profile.padCutoffHz, now, 0.6);
     this.ambient.padGain.gain.setTargetAtTime(profile.padGain, now, 0.55);
     this.ambient.shimmerGain.gain.setTargetAtTime(profile.shimmerGain, now, 0.7);
     this.ambient.windFilter.frequency.setTargetAtTime(profile.windCutoffHz, now, 0.65);
     this.ambient.windGain.gain.setTargetAtTime(profile.windGain, now, 0.55);
-  }
-
-  unlock() {
-    this.ensureContext();
-    this.applyMasterState();
   }
 
   private makePanNode(ctx: AudioContext, pan: number, dest: AudioNode): AudioNode {
@@ -384,7 +385,7 @@ class SciFiAudioEngine {
     }
   }
 
-  /** Iconic Star Wars-inspired stereo plasma laser with crack, sub punch, and pentatonic combo tail */
+  /** Stereo tap effect with an ascending combo tone. */
   playLaserTap(
     comboMult: number,
     boosting: boolean,
@@ -549,6 +550,16 @@ class SciFiAudioEngine {
     } catch {
       // noop
     }
+  }
+
+  playPrecision(bonus: number, clientX: number | null = null, viewportWidth = 1000) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const pan = panFromClientX(clientX, viewportWidth);
+    const root = 440 + bonus * 22;
+    this.scheduleNote(ctx, root / 2, 0, 0.19, 0.13, 'triangle', 0.26, pan);
+    this.scheduleNote(ctx, root, 0.035, 0.24, 0.095, 'sine', 0.32, pan);
+    this.scheduleNote(ctx, root * 1.5, 0.08, 0.24, 0.06, 'sine', 0.42, -pan);
   }
 
   /** Crisp metallic UI tick */
@@ -790,7 +801,7 @@ class SciFiAudioEngine {
 
   vibrate(pattern: number | number[]) {
     const now = Date.now();
-    if (now - this.lastVibrate < 45) return;
+    if (!this.haptics || now - this.lastVibrate < 45) return;
     this.lastVibrate = now;
     try {
       if (navigator.vibrate) navigator.vibrate(pattern);
