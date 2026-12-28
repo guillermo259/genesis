@@ -312,3 +312,19 @@ export const PRESTIGE_PERKS: readonly PrestigePerkDef[] = [
     maxLevel: 1,
   },
 ];
+// Bubble tips in priority order, then the notes shown inside dialogs.
+export const BUBBLE_TIPS = [
+  'target',
+  'comet',
+  'meteor',
+  'bonus',
+  'tap',
+  'buy',
+  'rate',
+  'combo',
+  'base',
+  'progress',
+] as const;
+export const TIP_IDS = [...BUBBLE_TIPS, 'offline', 'prestige'] as const;
+export type BubbleTipId = (typeof BUBBLE_TIPS)[number];
+export type TipId = (typeof TIP_IDS)[number];

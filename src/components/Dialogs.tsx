@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChartNoAxesColumn, Orbit, Settings2, Wind, X } from 'lucide-react';
-import { GENERATORS, PG_PER_PRESTIGE, PRESTIGE_PERKS } from '../game/data';
+import {
+  BookOpen,
+  ChartNoAxesColumn,
+  ChevronsRight,
+  Lightbulb,
+  Orbit,
+  RotateCcw,
+  Settings2,
+  Wind,
+  X,
+} from 'lucide-react';
+import { ERAS, GENERATORS, PG_PER_PRESTIGE, PRESTIGE_PERKS } from '../game/data';
 import { fmt, fmtDuration, perkLevel, prestigeMultiplier, type SaveState } from '../game/engine';
+import { isTipPending } from '../game/tutorial';
 import type { useGame } from '../game/useGame';
 import { GeneratorsPanel } from './GeneratorsPanel';
+import { buyTipText, comboTipText, prestigeTipText, TIP_TEXT } from './Coach';
 
 type Game = ReturnType<typeof useGame>;
 
@@ -29,6 +41,16 @@ function Settings({ game }: { game: Game }) {
           <i />
         </button>
       ))}
+      <div className="buttons tutorial-buttons">
+        <button data-testid="open-guide-btn" onClick={() => game.panel('guide')}>
+          <BookOpen />
+          Guía de juego
+        </button>
+        <button data-testid="repeat-tutorial-btn" onClick={game.repeatTutorial}>
+          <RotateCcw />
+          Repetir tutorial
+        </button>
+      </div>
       <p className="keys">Espacio para disparar · V para cambiar de vista · M para el sonido</p>
       <p>
         {game.storageOk
@@ -98,6 +120,78 @@ function Stats({ s }: { s: SaveState }) {
   );
 }
 
+function Note({ children }: { children: string }) {
+  return (
+    <p className="tip-note" role="note">
+      <Lightbulb />
+      {children}
+    </p>
+  );
+}
+
+function Welcome({ game }: { game: Game }) {
+  return (
+    <>
+      <div className="welcome" aria-hidden="true">
+        <i />
+        <ChevronsRight />
+        <i />
+      </div>
+      <h2>Marte está muerto</h2>
+      <p>
+        Tu misión: darle aire. Toca el planeta, compra máquinas y llévalo del rojo al azul.
+      </p>
+      <button className="primary" data-testid="welcome-start-btn" onClick={() => game.welcome(true)}>
+        Empezar
+      </button>
+      <button className="skip" data-testid="welcome-skip-btn" onClick={() => game.welcome(false)}>
+        Ya sé jugar
+      </button>
+    </>
+  );
+}
+
+function Guide({ s }: { s: SaveState }) {
+  const sections: [string, string[]][] = [
+    [
+      'Objetivo',
+      [
+        'Terraforma Marte del 0 al 100 %. Cada era cambia el aspecto del planeta: ' +
+          ERAS.map((e) => e.name.replace(/^Era del? (la )?/, ''))
+            .join(', ')
+            .replace(/, ([^,]+)$/, ' y $1') +
+          '.',
+      ],
+    ],
+    ['Toques', [TIP_TEXT.tap, comboTipText(s), TIP_TEXT.target]],
+    [
+      'Generadores',
+      [buyTipText(0), TIP_TEXT.rate, 'Cada generador nuevo se desbloquea al comprar el anterior.'],
+    ],
+    ['Eventos', [TIP_TEXT.comet, TIP_TEXT.base, TIP_TEXT.meteor, TIP_TEXT.bonus]],
+    ['Al salir', [TIP_TEXT.offline]],
+    ['Prestigio', [prestigeTipText(s.prestige)]],
+  ];
+  return (
+    <>
+      <h2>
+        <BookOpen />
+        Guía de juego
+      </h2>
+      {sections.map(([title, items]) => (
+        <div className="guide" key={title}>
+          <h3>{title}</h3>
+          <ul>
+            {items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function clockTime(seconds: number) {
   const secs = Math.floor(seconds);
   return Math.floor(secs / 60) + ' min ' + (secs % 60) + ' s';
@@ -122,6 +216,7 @@ function Prestige({ game }: { game: Game }) {
               </span>
             )}
           </div>
+          {isTipPending(s, 'prestige') && <Note>{prestigeTipText(s.prestige)}</Note>}
           <p>
             Reinicia el planeta y sus generadores para ganar {PG_PER_PRESTIGE} puntos de Génesis.
             Conservas tus mejoras permanentes.
@@ -188,12 +283,15 @@ export function Dialogs({ game, mult }: { game: Game; mult: number }) {
     prestige: 'Prestigio',
     stats: 'Estadísticas',
     offline: 'Producción acumulada',
+    welcome: 'Bienvenida',
+    guide: 'Guía de juego',
   };
   return (
     <dialog
       ref={ref}
       aria-label={titles[current]}
       className={'dialog-' + current}
+      data-testid={'dialog-' + current}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -212,9 +310,13 @@ export function Dialogs({ game, mult }: { game: Game; mult: number }) {
         />
       ) : (
         <section>
-          <button className="close" aria-label="Cerrar" onClick={close}>
-            <X />
-          </button>
+          {current !== 'welcome' && (
+            <button className="close" aria-label="Cerrar" onClick={close}>
+              <X />
+            </button>
+          )}
+          {current === 'welcome' && <Welcome game={game} />}
+          {current === 'guide' && <Guide s={ui.save} />}
           {current === 'settings' && <Settings game={game} />}
           {current === 'stats' && <Stats s={ui.save} />}
           {current === 'prestige' && <Prestige game={game} />}
@@ -228,6 +330,7 @@ export function Dialogs({ game, mult }: { game: Game; mult: number }) {
               <h3>
                 <Wind />+{fmt(offline.gain)} de atmósfera
               </h3>
+              {isTipPending(ui.save, 'offline') && <Note>{TIP_TEXT.offline}</Note>}
               <button className="primary" onClick={close}>
                 Continuar
               </button>

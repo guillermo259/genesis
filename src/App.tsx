@@ -20,6 +20,7 @@ import {
 import { SpaceCanvas } from './components/SpaceCanvas';
 import { GeneratorsPanel, QuickBuy } from './components/GeneratorsPanel';
 import { Dialogs } from './components/Dialogs';
+import { Coach } from './components/Coach';
 import {
   BOOST_MULTIPLIER,
   CHARGE_TAPS,
@@ -263,6 +264,9 @@ export default function App() {
           </div>
         )}
       </div>
+      {ui.tip && (
+        <Coach key={ui.tip} tip={ui.tip} save={s} desktop={desktop} close={game.closeTip} />
+      )}
       {ui.panel && <Dialogs key={ui.panel} game={game} mult={mult} />}
     </main>
   );

@@ -19,7 +19,9 @@ import {
   STORM_DEBUFF_MULT,
   SYNERGIES,
   TAP_BASE_BY_ERA,
+  TIP_IDS,
   type PrestigePerkId,
+  type TipId,
 } from './data';
 
 export type PerkLevels = Partial<Record<PrestigePerkId, number>>;
@@ -46,6 +48,10 @@ export interface SaveState {
   sound: boolean;
   ambience: boolean;
   haptics: boolean;
+  /** Tutorial on. "Ya sé jugar" turns it off; "Repetir tutorial" turns it back on. */
+  tutorial: boolean;
+  welcomed: boolean;
+  tips: TipId[];
   lastSeen: number;
   updatedAt: number;
 }
@@ -393,9 +399,28 @@ export function freshSave(now: number): SaveState {
     sound: true,
     ambience: true,
     haptics: true,
+    tutorial: true,
+    welcomed: false,
+    tips: [],
     lastSeen: now,
     updatedAt: now,
   };
+}
+
+// Saves from before the tutorial: skip what the player has already done.
+export function inferSeenTips(save: SaveState): TipId[] {
+  const seen: TipId[] = [];
+  const veteran = save.prestige > 0;
+  if (save.taps > 0 || veteran) seen.push('tap');
+  if (save.counts.some(Boolean) || veteran) seen.push('buy', 'rate');
+  if (save.taps >= CHARGE_TAPS || veteran) seen.push('combo');
+  if (save.targetsHit > 0) seen.push('target');
+  if (save.cometsCaught > 0) seen.push('comet');
+  if (save.meteorsIntercepted > 0) seen.push('meteor');
+  if (save.podsClaimed + save.repairsDone > 0) seen.push('bonus', 'base');
+  if (pctFromTotal(save.totalRun) >= 2 || veteran) seen.push('progress');
+  if (veteran) seen.push('prestige');
+  return seen;
 }
 
 function nonnegative(value: unknown) {
@@ -421,7 +446,7 @@ export function parseSave(json: string | null, now: number = Date.now()): SaveSt
         }
       }
     }
-    return {
+    const parsed: SaveState = {
       ...base,
       atmosphere: nonnegative(raw.atmosphere),
       totalRun: nonnegative(raw.totalRun),
@@ -449,6 +474,13 @@ export function parseSave(json: string | null, now: number = Date.now()): SaveSt
       lastSeen: nonnegative(raw.lastSeen) || now,
       updatedAt: nonnegative(raw.updatedAt) || now,
     };
+    const started = parsed.taps > 0 || parsed.totalRun > 0 || parsed.prestige > 0;
+    parsed.tutorial = typeof raw.tutorial === 'boolean' ? raw.tutorial : true;
+    parsed.welcomed = typeof raw.welcomed === 'boolean' ? raw.welcomed : started;
+    parsed.tips = Array.isArray(raw.tips)
+      ? TIP_IDS.filter((id) => raw.tips!.includes(id))
+      : inferSeenTips(parsed);
+    return parsed;
   } catch {
     return null;
   }

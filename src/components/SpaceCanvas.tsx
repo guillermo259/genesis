@@ -140,7 +140,7 @@ export const SpaceCanvas = memo(
           <div className="target-area">
             <button
               key={target.id}
-              className="focus-target"
+              className={'focus-target' + (target.held ? ' held' : '')}
               style={{ left: 50 + target.side * 27 + '%', top: target.top + '%' }}
               aria-label={'Disparo de precisión ×' + target.bonus}
               onClick={(e) => {
@@ -164,10 +164,15 @@ export const SpaceCanvas = memo(
         {ev && (
           <button
             key={ev.until}
-            className={'encounter ' + ev.kind}
+            className={'encounter ' + ev.kind + (ev.held ? ' held' : '')}
             data-testid={'event-' + ev.kind}
             aria-label={ev.kind === 'comet' ? 'Atrapar cometa dorado' : undefined}
-            style={{ left: ev.x + '%', animationDuration: ev.duration + 'ms' }}
+            style={{
+              left: ev.x + '%',
+              animationDuration: ev.duration + 'ms',
+              // A waiting comet stops a third of the way in, fully visible.
+              animationDelay: ev.held ? -ev.duration * 0.3 + 'ms' : undefined,
+            }}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               interact(r.x + r.width / 2, r.y + r.height / 2);

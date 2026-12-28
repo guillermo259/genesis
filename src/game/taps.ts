@@ -3,7 +3,15 @@ import { type createRates, isCharged, type SaveState } from './engine';
 
 // A target is an optional follow-up to the guaranteed critical. Missing it
 // resets only the precision chain, never the ordinary tap combo or balance.
-export type Target = { id: number; bonus: number; until: number; side: number; top: number };
+export type Target = {
+  id: number;
+  bonus: number;
+  until: number;
+  side: number;
+  top: number;
+  /** First circle of the tutorial: it waits until the player taps it. */
+  held?: boolean;
+};
 export function newStreak() {
   return { count: 0, lastTap: 0, chain: 0, target: null as Target | null };
 }

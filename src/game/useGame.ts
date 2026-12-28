@@ -2,6 +2,14 @@ import { expireTarget, newStreak, resolveTap } from './taps';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from './audio';
 import {
+  dismissTip,
+  markSeen,
+  newTutorial,
+  shouldHold,
+  stepTutorial,
+  type EncounterKind,
+} from './tutorial';
+import {
   BOOST_DURATION_MS,
   ERAS,
   GENERATORS,
@@ -33,13 +41,23 @@ import {
   type OfflineGainResult,
 } from './engine';
 
-export type Panel = 'prestige' | 'settings' | 'stats' | 'shop' | 'offline' | null;
+export type Panel =
+  | 'prestige'
+  | 'settings'
+  | 'stats'
+  | 'shop'
+  | 'offline'
+  | 'welcome'
+  | 'guide'
+  | null;
 export type View = 'orbit' | 'base';
 type Encounter = {
-  kind: 'meteor' | 'pod' | 'repair' | 'comet';
+  kind: EncounterKind;
   x: number;
   duration: number;
   until: number;
+  /** First time with the tutorial on: it waits until the player taps it. */
+  held?: boolean;
 };
 export type Impact = {
   x?: number;
@@ -78,7 +96,8 @@ function session(save: SaveState) {
     nextEvent: now + 16000 + Math.random() * 7000,
     encounter: null as Encounter | null,
     view: 'orbit' as View,
-    panel: null as Panel,
+    panel: (save.welcomed ? null : 'welcome') as Panel,
+    tutorial: newTutorial(),
   };
 }
 
@@ -99,6 +118,7 @@ function snapshot(game: ReturnType<typeof session>) {
     rates: game.rates,
     target: game.panel ? null : game.target,
     chain: game.chain,
+    tip: game.panel ? null : (game.tutorial.tip?.id ?? null),
   };
 }
 
@@ -181,6 +201,10 @@ export function useGame() {
       if (shot.charged && game.encounter && game.target) {
         game.target.side = game.encounter.x < 50 ? 1 : -1;
         game.target.top = game.encounter.kind === 'comet' ? 77 : 68;
+      }
+      if (shot.charged && game.target && shouldHold(game.save, 'target')) {
+        game.target.until = Infinity;
+        game.target.held = true;
       }
       const { combo, bonus, hit, charged } = shot;
       const amount = game.rates.tap(eraIndex(game.pct), combo, boosted) * bonus;
@@ -265,6 +289,7 @@ export function useGame() {
   function reset(prestige: boolean) {
     const s = game.save;
     if (prestige && !s.completedRun) return;
+    if (prestige && s.tutorial) markSeen(s, 'prestige');
     const next = prestige
       ? createPrestigeReset(s, Date.now())
       : {
@@ -272,6 +297,7 @@ export function useGame() {
           sound: s.sound,
           ambience: s.ambience,
           haptics: s.haptics,
+          tutorial: s.tutorial,
         };
     Object.assign(game, session(next));
     message(
@@ -298,8 +324,15 @@ export function useGame() {
   const panel = useCallback(
     (next: Panel) => {
       // Hide a pending target under the dialog and give it its full time on return.
-      if (!next && game.target)
+      if (!next && game.target && !game.target.held)
         game.target = { ...game.target, until: Date.now() + TARGET_DURATION_MS };
+      // The notes inside these dialogs count as read once the player leaves them.
+      const s = game.save;
+      if (s.tutorial && game.panel !== next) {
+        if (game.panel === 'offline') markSeen(s, 'offline');
+        if (game.panel === 'prestige' && s.completedRun) markSeen(s, 'prestige');
+      }
+      if (game.panel === 'welcome') s.welcomed = true;
       game.panel = next;
       if (game.encounter && next) {
         // No invisible timers or penalties while a dialog covers the play area.
@@ -308,10 +341,48 @@ export function useGame() {
         game.encounter = null;
       }
       setToast('');
+      persist();
       refresh();
     },
-    [game, refresh],
+    [game, persist, refresh],
   );
+
+  // Give back the normal timer to anything that was waiting for a tip.
+  const releaseHolds = useCallback(() => {
+    const now = Date.now();
+    const { encounter: ev, target, save } = game;
+    if (ev?.held && !shouldHold(save, ev.kind))
+      game.encounter = { ...ev, held: false, until: now + ev.duration };
+    if (target?.held && !shouldHold(save, 'target'))
+      game.target = { ...target, held: false, until: now + TARGET_DURATION_MS };
+  }, [game]);
+
+  const closeTip = useCallback(() => {
+    if (!dismissTip(game.tutorial, game.save)) return;
+    releaseHolds();
+    audio.playUiClick();
+    persist();
+    refresh();
+  }, [game, releaseHolds, persist, refresh]);
+
+  /** Welcome screen: "Empezar" keeps the tutorial, "Ya sé jugar" turns it off. */
+  const welcome = useCallback(
+    (tutorial: boolean) => {
+      game.save.welcomed = true;
+      game.save.tutorial = tutorial;
+      game.tutorial = newTutorial();
+      releaseHolds();
+      panel(null);
+    },
+    [game, releaseHolds, panel],
+  );
+
+  const repeatTutorial = useCallback(() => {
+    game.save.tips = [];
+    game.save.tutorial = true;
+    game.tutorial = newTutorial();
+    panel('welcome');
+  }, [game, panel]);
 
   const toggle = useCallback(
     (key: 'sound' | 'ambience' | 'haptics') => {
@@ -393,14 +464,32 @@ export function useGame() {
               ? 'meteor'
               : (['meteor', 'pod', 'repair'] as const)[Math.floor(Math.random() * 3)];
         const duration = kind === 'meteor' ? 7000 : 9000;
+        const held = shouldHold(s, kind);
         game.encounter = {
           kind,
           duration,
-          until: now + duration,
+          until: held ? Infinity : now + duration,
+          held,
           x: Math.random() > 0.5 ? 76 : 24,
         };
         changed = true;
       }
+      const shownTip = game.tutorial.tip?.id;
+      const finished = stepTutorial(
+        game.tutorial,
+        {
+          save: s,
+          view: game.view,
+          encounter: game.encounter?.kind ?? null,
+          target: !!game.target,
+          combo: game.rates.combo(game.count),
+          pct: game.pct,
+          paused: !!game.panel,
+        },
+        dt * 1000,
+      );
+      if (finished) persist();
+      if (finished || shownTip !== game.tutorial.tip?.id) changed = true;
       if (now - lastSave >= 5000 && s.totalRun > 0) {
         persist();
         lastSave = now;
@@ -486,5 +575,8 @@ export function useGame() {
     panel,
     toggle,
     switchView,
+    closeTip,
+    welcome,
+    repeatTutorial,
   };
 }
