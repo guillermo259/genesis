@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Orbitron", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Exo 2", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-void: #04060c;
+  --color-space: #080d18;
+  --color-hull: #0d1424;
+  --color-hull-elevated: #121c30;
+  --color-imperial: #f5c542;
+  --color-imperial-deep: #d99b1e;
+  --color-saber: #38bdf8;
+  --color-mars: #e06d44;
+  --color-bio: #34d399;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    background-color: #04060c;
+    color: #eef2ff;
+    font-family: var(--font-sans);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-tactical {
+  clip-path: polygon(
+    14px 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%,
+    0 14px
+  );
+}
+
+.clip-tactical-sm {
+  clip-path: polygon(
+    8px 0,
+    100% 0,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    0 100%,
+    0 8px
+  );
+}
+
+.genesis-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 197, 66, 0.35) rgba(255, 255, 255, 0.04);
+}
+
+.genesis-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.genesis-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.genesis-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 197, 66, 0.35);
+  border-radius: 999px;
+}
+
+.genesis-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 197, 66, 0.6);
+}
+
+.starfield-vignette {
+  background:
+    radial-gradient(circle at 50% 48%, transparent 32%, rgba(2, 4, 10, 0.65) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
