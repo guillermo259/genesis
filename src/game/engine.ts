@@ -23,6 +23,7 @@ import {
   type PrestigePerkId,
   type TipId,
 } from './data';
+import { lang } from '../i18n';
 
 export type PerkLevels = Partial<Record<PrestigePerkId, number>>;
 
@@ -69,7 +70,17 @@ export interface SynergyInfo {
   label: string;
 }
 
-const SUFFIXES = ['', ' mil', ' M', ' mil M', ' B', ' mil B', ' T', ' mil T'];
+// Spanish uses the long scale (mil millones = billion); English uses K, M, B, T.
+const SUFFIXES =
+  lang === 'en'
+    ? ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx']
+    : ['', ' mil', ' M', ' mil M', ' B', ' mil B', ' T', ' mil T'];
+const DECIMAL = lang === 'en' ? '.' : ',';
+
+/** Fixed decimals with the decimal mark of the player's language. */
+export function fixed(n: number, digits: number) {
+  return n.toFixed(digits).replace('.', DECIMAL);
+}
 
 export function perkLevel(perks: PerkLevels | undefined, id: PrestigePerkId): number {
   const def = PRESTIGE_PERKS.find((p) => p.id === id);
@@ -344,7 +355,7 @@ export function fmt(n: number): string {
   const abs = Math.max(0, Math.abs(n - rounded) < 1e-8 ? rounded : n);
   if (abs < 1000) {
     if (abs < 10 && abs % 1 !== 0) {
-      return abs.toFixed(1).replace('.', ',');
+      return fixed(abs, 1);
     }
     return String(Math.floor(abs)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   }
@@ -355,14 +366,15 @@ export function fmt(n: number): string {
     tier++;
   }
   const dec = v < 10 ? 2 : v < 100 ? 1 : 0;
-  return v.toFixed(dec).replace('.', ',') + SUFFIXES[tier];
+  return fixed(v, dec) + SUFFIXES[tier];
 }
 
 // Drop insignificant zeros so the price fits in a single line on small phones.
 export function shortNumber(n: number): string {
+  const d = '\\' + DECIMAL;
   return fmt(n)
-    .replace(/,([1-9])0(?= |$)/, ',$1')
-    .replace(/,0+(?= |$)/, '');
+    .replace(new RegExp(d + '([1-9])0(?=\\D|$)'), DECIMAL + '$1')
+    .replace(new RegExp(d + '0+(?=\\D|$)'), '');
 }
 
 export function fmtDuration(sec: number): string {

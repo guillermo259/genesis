@@ -5,6 +5,7 @@ import type { Effects, useGame } from '../game/useGame';
 import { baseTerrain, eraIndex } from '../game/engine';
 import { mountPlanet } from './planet';
 import { createImpacts } from './impacts';
+import { tr } from '../i18n';
 
 const Base = lazy(() => import('./BaseCanvas').then((module) => ({ default: module.BaseCanvas })));
 
@@ -112,7 +113,7 @@ export const SpaceCanvas = memo(
       <div className={'scene ' + (base ? 'ground' : 'sky') + (boosted ? ' boosted' : '')}>
         <button
           className="fire"
-          aria-label={base ? 'Toca la base' : 'Toca Marte'}
+          aria-label={base ? tr('Toca la base', 'Tap the base') : tr('Toca Marte', 'Tap Mars')}
           onPointerDown={(e) => {
             if (e.button === 0) {
               e.preventDefault();
@@ -140,7 +141,7 @@ export const SpaceCanvas = memo(
               key={target.id}
               className={'focus-target' + (target.held ? ' held' : '')}
               style={{ left: 50 + target.side * 27 + '%', top: target.top + '%' }}
-              aria-label={'Disparo de precisión ×' + target.bonus}
+              aria-label={tr('Disparo de precisión ×', 'Precision shot ×') + target.bonus}
               onClick={(e) => {
                 const bounds = e.currentTarget.getBoundingClientRect();
                 tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, target.id);
@@ -164,7 +165,7 @@ export const SpaceCanvas = memo(
             key={ev.until}
             className={'encounter ' + ev.kind + (ev.held ? ' held' : '')}
             data-testid={'event-' + ev.kind}
-            aria-label={ev.kind === 'comet' ? 'Atrapar cometa dorado' : undefined}
+            aria-label={ev.kind === 'comet' ? tr('Atrapar cometa dorado', 'Catch the golden comet') : undefined}
             style={{
               left: ev.x + '%',
               animationDuration: ev.duration + 'ms',
@@ -183,17 +184,17 @@ export const SpaceCanvas = memo(
                 {ev.kind === 'meteor' ? (
                   <>
                     <Flame />
-                    Interceptar
+                    {tr('Interceptar', 'Intercept')}
                   </>
                 ) : ev.kind === 'pod' ? (
                   <>
                     <PackageOpen />
-                    Recoger
+                    {tr('Recoger', 'Collect')}
                   </>
                 ) : (
                   <>
                     <Wrench />
-                    Reparar
+                    {tr('Reparar', 'Repair')}
                   </>
                 )}
                 <i style={{ animationDuration: ev.duration + 'ms' }} />

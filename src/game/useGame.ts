@@ -230,19 +230,21 @@ export function useGame() {
       if (!buyGenerator(s, idx, qty)) {
         message(
           isGeneratorUnlocked(idx, s.counts)
-            ? 'Faltan ' + fmt(Math.ceil(bulkCost(idx, count, qty) - s.atmosphere)) + ' de atmósfera'
-            : 'Primero compra ' + GENERATORS[idx - 1].name,
+            ? tr('Faltan ', 'You need ') +
+              fmt(Math.ceil(bulkCost(idx, count, qty) - s.atmosphere)) +
+              tr(' de atmósfera', ' more atmosphere')
+            : tr('Primero compra ', 'First buy ') + GENERATORS[idx - 1].name,
         );
         audio.playDenied();
         return;
       }
       game.rates = createRates(s);
       if (doublings(count) < doublings(count + qty)) {
-        message(GENERATORS[idx].name + ' · Producción duplicada');
+        message(GENERATORS[idx].name + tr(' · Producción duplicada', ' · Output doubled'));
         audio.playMilestone();
         effects.current?.pulse();
       } else {
-        if (count === 0) message(GENERATORS[idx].name + ' en marcha');
+        if (count === 0) message(GENERATORS[idx].name + tr(' en marcha', ' online'));
         audio.playPurchase(!count);
       }
       audio.vibrate(15);
@@ -305,8 +307,12 @@ export function useGame() {
     Object.assign(game, session(next));
     message(
       prestige
-        ? 'Nueva Génesis · ×' + prestigeMultiplier(next.prestige) + ' y +' + PG_PER_PRESTIGE + ' PG'
-        : 'Partida reiniciada',
+        ? tr('Nueva Génesis · ×', 'New Genesis · ×') +
+          prestigeMultiplier(next.prestige) +
+          tr(' y +', ' and +') +
+          PG_PER_PRESTIGE +
+          tr(' PG', ' GP')
+        : tr('Partida reiniciada', 'Game reset'),
     );
     if (prestige) audio.playPrestigeFanfare();
     effects.current?.pulse();

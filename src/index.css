@@ -2202,3 +2202,9 @@ dd {
     background-color: #ffffff12;
   }
 }
+.language {
+  margin: 14px auto 0;
+}
+.language button {
+  min-width: 96px;
+}

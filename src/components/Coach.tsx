@@ -13,63 +13,56 @@ import {
 } from '../game/data';
 import {
   comboMaxMult,
+  fixed,
   prestigeMultiplier,
   recommend,
   upgradeOptions,
   type SaveState,
 } from '../game/engine';
+import { tr } from '../i18n';
 
 const FEMININE = new Set(['co2-factory', 'cyanobacteria', 'magnetosphere', 'open-city']);
-const decimal = (n: number) => String(n).replace('.', ',');
+const decimal = (n: number) => (Number.isInteger(n) ? String(n) : fixed(n, 1));
 
 export function buyTipText(idx: number) {
   const gen = GENERATORS[idx];
-  return (
-    'Compra ' +
-    (FEMININE.has(gen.id) ? 'una ' : 'un ') +
-    gen.name +
-    '. Produce atmósfera aunque no toques.'
+  return tr(
+    'Compra ' + (FEMININE.has(gen.id) ? 'una ' : 'un ') + gen.name + '. Produce atmósfera aunque no toques.',
+    'Buy ' + (/^[aeiou]/i.test(gen.name) ? 'an ' : 'a ') + gen.name + '. It makes atmosphere even when you do not tap.',
   );
 }
 
 export function comboTipText(save: Pick<SaveState, 'perks'>) {
-  return 'Toca rápido para subir el combo, hasta ×' + decimal(comboMaxMult(save.perks)) + '.';
+  const max = decimal(comboMaxMult(save.perks));
+  return tr('Toca rápido para subir el combo, hasta ×' + max + '.', 'Tap fast to build your combo, up to ×' + max + '.');
 }
 
 export const TIP_TEXT = {
-  tap: 'Cada toque genera atmósfera.',
-  rate: 'Esto producen tus máquinas cada segundo.',
-  target:
-    '¡Crítico ×' +
-    CRIT_MULTIPLIER +
-    '! Toca el círculo antes de ' +
-    TARGET_DURATION_MS / 1000 +
-    ' s y gana ×' +
-    TARGET_BONUSES[0] +
-    '.',
-  comet:
-    'Atrápalo: tu producción se multiplica ×' +
-    BOOST_MULTIPLIER +
-    ' durante ' +
-    BOOST_DURATION_MS / 1000 +
-    ' s.',
-  base: 'En la Base aparecen meteoritos, cápsulas y reparaciones.',
-  meteor: 'Destrúyelo o una tormenta te dejará la producción a la mitad.',
-  bonus: 'Tócala para recoger atmósfera extra.',
-  progress: 'Este es tu avance. Cada era cambia el aspecto de Marte.',
-  offline:
-    'Marte sigue trabajando cuando sales, al ' +
-    OFFLINE_RATE * 100 +
-    ' % y hasta ' +
-    OFFLINE_CAP_SEC / 3600 +
-    ' horas.',
+  tap: tr('Cada toque genera atmósfera.', 'Every tap makes atmosphere.'),
+  rate: tr('Esto producen tus máquinas cada segundo.', 'This is what your machines make every second.'),
+  target: tr(
+    '¡Crítico ×' + CRIT_MULTIPLIER + '! Toca el círculo antes de ' + TARGET_DURATION_MS / 1000 + ' s y gana ×' + TARGET_BONUSES[0] + '.',
+    'Critical ×' + CRIT_MULTIPLIER + '! Tap the circle within ' + TARGET_DURATION_MS / 1000 + ' s to win ×' + TARGET_BONUSES[0] + '.',
+  ),
+  comet: tr(
+    'Atrápalo: tu producción se multiplica ×' + BOOST_MULTIPLIER + ' durante ' + BOOST_DURATION_MS / 1000 + ' s.',
+    'Catch it: your output is multiplied ×' + BOOST_MULTIPLIER + ' for ' + BOOST_DURATION_MS / 1000 + ' s.',
+  ),
+  base: tr('En la Base aparecen meteoritos, cápsulas y reparaciones.', 'Meteors, pods and repairs show up at the Base.'),
+  meteor: tr('Destrúyelo o una tormenta te dejará la producción a la mitad.', 'Destroy it or a storm will halve your output.'),
+  bonus: tr('Tócala para recoger atmósfera extra.', 'Tap it to collect extra atmosphere.'),
+  progress: tr('Este es tu avance. Cada era cambia el aspecto de Marte.', 'This is your progress. Every era changes how Mars looks.'),
+  offline: tr(
+    'Marte sigue trabajando cuando sales, al ' + OFFLINE_RATE * 100 + ' % y hasta ' + OFFLINE_CAP_SEC / 3600 + ' horas.',
+    'Mars keeps working while you are away, at ' + OFFLINE_RATE * 100 + '% for up to ' + OFFLINE_CAP_SEC / 3600 + ' hours.',
+  ),
 };
 
 export function prestigeTipText(prestige: number) {
-  return (
-    'Nueva Génesis: empiezas de cero, pero todo va ×' +
-    prestigeMultiplier(prestige + 1) +
-    ' más rápido y ganas puntos para mejoras permanentes.'
+  const m = prestigeMultiplier(prestige + 1);
+  return tr(
+    'Nueva Génesis: empiezas de cero, pero todo va ×' + m + ' más rápido y ganas puntos para mejoras permanentes.',
+    'New Genesis: you start over, but everything runs ×' + m + ' faster and you earn points for permanent upgrades.',
   );
 }
 
@@ -175,7 +168,7 @@ export function Coach({
   return (
     <div className="coach" ref={box} role="status" data-testid={'tip-' + tip}>
       <p>{text}</p>
-      <button aria-label="Cerrar consejo" data-testid="tip-close" onClick={close}>
+      <button aria-label={tr('Cerrar consejo', 'Close tip')} data-testid="tip-close" onClick={close}>
         <X />
       </button>
     </div>

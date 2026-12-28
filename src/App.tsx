@@ -34,6 +34,7 @@ import {
 } from './game/data';
 import {
   eraIndex,
+  fixed,
   formatTemp,
   prestigeMultiplier,
   recommend,
@@ -62,14 +63,14 @@ const Header = memo(function Header({
         <img src={import.meta.env.BASE_URL + 'genesis.svg'} alt="" />
         GÉNESIS
       </h1>
-      <nav className="switch" aria-label="Vista">
+      <nav className="switch" aria-label={tr('Vista', 'View')}>
         <button
           aria-pressed={orbit}
           data-testid="view-orbit-btn"
           onClick={() => switchView('orbit')}
         >
           <Orbit />
-          Órbita
+          {tr('Órbita', 'Orbit')}
         </button>
         <button
           aria-pressed={!orbit}
@@ -77,7 +78,7 @@ const Header = memo(function Header({
           onClick={() => switchView('base')}
         >
           <Factory />
-          Base
+          {tr('Base', 'Base')}
         </button>
       </nav>
       <div className="tools">
@@ -90,18 +91,26 @@ const Header = memo(function Header({
         >
           <Target />
         </button>
-        <button title="Estadísticas" aria-label="Estadísticas" onClick={() => panel('stats')}>
+        <button
+          title={tr('Estadísticas', 'Statistics')}
+          aria-label={tr('Estadísticas', 'Statistics')}
+          onClick={() => panel('stats')}
+        >
           <ChartNoAxesColumn />
         </button>
         <button
-          title={sound ? 'Silenciar' : 'Activar sonido'}
-          aria-label={sound ? 'Silenciar' : 'Activar sonido'}
+          title={sound ? tr('Silenciar', 'Mute') : tr('Activar sonido', 'Sound on')}
+          aria-label={sound ? tr('Silenciar', 'Mute') : tr('Activar sonido', 'Sound on')}
           data-testid="toggle-sound-btn"
           onClick={() => toggle('sound')}
         >
           {sound ? <Volume2 /> : <VolumeX />}
         </button>
-        <button title="Ajustes" aria-label="Ajustes" onClick={() => panel('settings')}>
+        <button
+          title={tr('Ajustes', 'Settings')}
+          aria-label={tr('Ajustes', 'Settings')}
+          onClick={() => panel('settings')}
+        >
           <Settings />
         </button>
       </div>
@@ -176,9 +185,9 @@ export default function App() {
           <div className="counter">
             <div className="eyebrow">
               {(!storageOk || toast) && !ui.panel ? (
-                <span role="status">{toast || 'Guardado no disponible en este navegador'}</span>
+                <span role="status">{toast || tr('Guardado no disponible en este navegador', 'Saving is not available in this browser')}</span>
               ) : (
-                'Atmósfera'
+                tr('Atmósfera', 'Atmosphere')
               )}
             </div>
             <div className={'total ' + (value.length > 7 ? 'long' : '')}>
@@ -188,11 +197,11 @@ export default function App() {
             <div className="rates">
               <span>
                 <Pointer />
-                <b>+{shortNumber(tap)}</b> por toque
+                <b>+{shortNumber(tap)}</b> {tr('por toque', 'per tap')}
               </span>
               <span>
                 <Activity />
-                <b>+{shortNumber(rate)}</b> por segundo
+                <b>+{shortNumber(rate)}</b> {tr('por segundo', 'per second')}
               </span>
             </div>
           </div>
@@ -211,12 +220,12 @@ export default function App() {
           <div className="status">
             {boostSec > 0 && (
               <b>
-                Cometa ×{BOOST_MULTIPLIER} · {boostSec} s
+                {tr('Cometa', 'Comet')} ×{BOOST_MULTIPLIER} · {boostSec} s
               </b>
             )}
             {stormSec > 0 && (
               <b data-testid="storm-banner">
-                Tormenta ×{shortNumber(STORM_DEBUFF_MULT)} · {stormSec} s
+                {tr('Tormenta', 'Storm')} ×{shortNumber(STORM_DEBUFF_MULT)} · {stormSec} s
               </b>
             )}
           </div>
@@ -227,11 +236,11 @@ export default function App() {
               <>
                 <span>
                   <Zap fill="currentColor" />
-                  Combo ×{combo.toFixed(1).replace('.', ',')}
+                  Combo ×{fixed(combo, 1)}
                   <small>
                     {ui.chain && charge <= 4
-                      ? 'Racha de ' + ui.chain
-                      : 'Crítico en ' + (CHARGE_TAPS - charge)}
+                      ? tr('Racha de ', 'Streak of ') + ui.chain
+                      : tr('Crítico en ', 'Critical in ') + (CHARGE_TAPS - charge)}
                   </small>
                 </span>
                 <div className="track">
@@ -241,13 +250,15 @@ export default function App() {
             ) : !s.taps ? (
               <span className="hint">
                 <Hand />
-                Toca {orbit ? 'Marte' : 'la base'} para generar atmósfera
+                {orbit
+                  ? tr('Toca Marte para generar atmósfera', 'Tap Mars to make atmosphere')
+                  : tr('Toca la base para generar atmósfera', 'Tap the base to make atmosphere')}
               </span>
             ) : (
               <span className="charge">
                 <Zap />
-                Crítico ×{CRIT_MULTIPLIER} en {CHARGE_TAPS - charge}{' '}
-                {charge === CHARGE_TAPS - 1 ? 'toque' : 'toques'}
+                {tr('Crítico', 'Critical')} ×{CRIT_MULTIPLIER} {tr('en', 'in')} {CHARGE_TAPS - charge}{' '}
+                {charge === CHARGE_TAPS - 1 ? tr('toque', 'tap') : tr('toques', 'taps')}
               </span>
             )}
             {!!s.taps && !target && (
@@ -269,13 +280,13 @@ export default function App() {
                 </span>
               </div>
               <div className="terra">
-                <span>Terraformación</span>
-                <b>{pct.toFixed(2).replace('.', ',')} %</b>
+                <span>{tr('Terraformación', 'Terraforming')}</span>
+                <b>{fixed(pct, 2)} %</b>
               </div>
               <div
                 className="track"
                 role="progressbar"
-                aria-label="Terraformación"
+                aria-label={tr('Terraformación', 'Terraforming')}
                 aria-valuenow={pct}
               >
                 <i style={{ width: pct + '%' }} />
@@ -286,11 +297,11 @@ export default function App() {
               {milestone ? (
                 <div className="next">
                   <Flag /> {milestone.name}
-                  <span>{shortNumber(Math.ceil(milestone.total - s.totalRun))} atm restantes</span>
+                  <span>{shortNumber(Math.ceil(milestone.total - s.totalRun))} {tr('atm restantes', 'atm to go')}</span>
                 </div>
               ) : (
                 <button className="next" onClick={() => panel('prestige')}>
-                  Marte es habitable · Nueva Génesis <ChevronRight />
+                  {tr('Marte es habitable · Nueva Génesis', 'Mars is habitable · New Genesis')} <ChevronRight />
                 </button>
               )}
             </div>
@@ -298,15 +309,16 @@ export default function App() {
               <div className="mobile">
                 <QuickBuy choice={offer.choice} balance={s.atmosphere} buy={buy} mult={mult} />
                 <div className="mobile-tools">
-                  <button aria-label="Generadores" onClick={() => panel('shop')}>
+                  <button aria-label={tr('Generadores', 'Generators')} onClick={() => panel('shop')}>
                     <Layers3 />
-                    Generadores{!!offer.affordable && <b>{offer.affordable}</b>}
+                    {tr('Generadores', 'Generators')}
+                    {!!offer.affordable && <b>{offer.affordable}</b>}
                   </button>
                   <button data-testid="prestige-btn" onClick={() => panel('prestige')}>
                     <Orbit />
                     {s.completedRun
-                      ? 'Nueva Génesis'
-                      : 'Prestigio ×' + prestigeMultiplier(s.prestige)}
+                      ? tr('Nueva Génesis', 'New Genesis')
+                      : tr('Prestigio ×', 'Prestige ×') + prestigeMultiplier(s.prestige)}
                   </button>
                 </div>
               </div>

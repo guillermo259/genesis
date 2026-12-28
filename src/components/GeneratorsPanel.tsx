@@ -13,6 +13,7 @@ import {
   type SaveState,
   type upgradeOptions,
 } from '../game/engine';
+import { tr } from '../i18n';
 
 type Props = {
   save: SaveState;
@@ -58,10 +59,10 @@ export function QuickBuy({
         <small>
           <ChevronsUp />
           {choice.doubles
-            ? 'Producción ×2'
+            ? tr('Producción ×2', 'Output ×2')
             : choice.discovery
-              ? 'Nueva tecnología'
-              : 'Mejora · Niv. ' + choice.level}
+              ? tr('Nueva tecnología', 'New technology')
+              : tr('Mejora · Niv. ', 'Upgrade · Lv. ') + choice.level}
         </small>
         <strong>{GENERATORS[idx].name}</strong>
         <span>+{shortNumber(gain * mult)} atm/s</span>
@@ -102,13 +103,13 @@ const Row = memo(function Row({
       className={'row ' + (locked ? 'locked' : progress >= 1 ? 'ready' : '')}
       data-testid={'buy-' + gen.id}
       onClick={() => buy(idx, qty)}
-      title={locked ? 'Requiere ' + GENERATORS[idx - 1].name : gen.blurb + ' ' + syn}
+      title={locked ? tr('Requiere ', 'Requires ') + GENERATORS[idx - 1].name : gen.blurb + ' ' + syn}
       aria-label={
-        (locked ? 'Bloqueado · ' : 'Comprar ' + qty + ' · ') +
+        (locked ? tr('Bloqueado · ', 'Locked · ') : tr('Comprar ', 'Buy ') + qty + ' · ') +
         gen.name +
         ' · ' +
         fmt(cost) +
-        ' de atmósfera'
+        tr(' de atmósfera', ' atmosphere')
       }
     >
       <Machine idx={idx} />
@@ -117,8 +118,9 @@ const Row = memo(function Row({
         <span>+{fmt(gain)} atm/s</span>
         {count > 0 && (
           <small>
-            Niv. {count}
-            {target && ' · ×2 al ' + target}
+            {tr('Niv. ', 'Lv. ')}
+            {count}
+            {target && tr(' · ×2 al ', ' · ×2 at ') + target}
             {syn && ' · ' + syn}
           </small>
         )}
@@ -156,9 +158,9 @@ export function GeneratorsPanel({ save, buy, mult, prestige, close }: Props) {
       <div className="shop-head">
         <h2>
           <Layers3 />
-          Generadores
+          {tr('Generadores', 'Generators')}
         </h2>
-        <div className="switch quantity" role="group" aria-label="Cantidad de compra">
+        <div className="switch quantity" role="group" aria-label={tr('Cantidad de compra', 'Purchase amount')}>
           {([1, 10] as const).map((n) => (
             <button aria-pressed={n === qty} onClick={() => setQty(n)} key={n}>
               ×{n}
@@ -166,7 +168,7 @@ export function GeneratorsPanel({ save, buy, mult, prestige, close }: Props) {
           ))}
         </div>
         {close && (
-          <button className="close" onClick={close} aria-label="Cerrar generadores">
+          <button className="close" onClick={close} aria-label={tr('Cerrar generadores', 'Close generators')}>
             <X />
           </button>
         )}
@@ -174,7 +176,7 @@ export function GeneratorsPanel({ save, buy, mult, prestige, close }: Props) {
       {close && (
         <div className="balance">
           <Wind />
-          {fmt(save.atmosphere)} de atmósfera
+          {fmt(save.atmosphere)} {tr('de atmósfera', 'atmosphere')}
         </div>
       )}
       <div className="rows">
@@ -190,7 +192,7 @@ export function GeneratorsPanel({ save, buy, mult, prestige, close }: Props) {
       </div>
       <button className="prestige" data-testid="prestige-btn" onClick={prestige}>
         <Orbit />
-        {save.completedRun ? 'Nueva Génesis' : 'Prestigio'}
+        {save.completedRun ? tr('Nueva Génesis', 'New Genesis') : tr('Prestigio', 'Prestige')}
         <b>×{prestigeMultiplier(save.prestige)}</b>
         {save.genesisPoints > 0 && <small>{save.genesisPoints} PG</small>}
         <ChevronRight />
