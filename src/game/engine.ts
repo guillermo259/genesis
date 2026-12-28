@@ -42,6 +42,7 @@ export interface SaveState {
   repairsDone: number;
   completedRun: boolean;
   sound: boolean;
+  ambience: boolean;
   lastSeen: number;
   updatedAt: number;
 }
@@ -379,6 +380,7 @@ export function freshSave(now: number): SaveState {
     repairsDone: 0,
     completedRun: false,
     sound: true,
+    ambience: true,
     lastSeen: now,
     updatedAt: now,
   };
@@ -423,6 +425,7 @@ export function parseSave(json: string | null, now: number = Date.now()): SaveSt
       repairsDone: Math.max(0, Math.floor(Number(raw.repairsDone) || 0)),
       completedRun: Boolean(raw.completedRun),
       sound: typeof raw.sound === 'boolean' ? raw.sound : true,
+      ambience: typeof raw.ambience === 'boolean' ? raw.ambience : true,
       lastSeen: Math.max(0, Number(raw.lastSeen) || now),
       updatedAt: Math.max(0, Number(raw.updatedAt) || now),
     };

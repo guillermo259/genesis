@@ -7,6 +7,7 @@ import {
   Sparkles,
   Volume2,
   VolumeX,
+  Waves,
   Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -144,10 +145,21 @@ export default function App() {
     document.body.dataset.state = mode;
   }, [mode]);
 
-  // Sync audio enabled flag
+  // Sync audio enabled & ambience flags
   useEffect(() => {
     audio.setEnabled(uiSave.sound);
-  }, [uiSave.sound]);
+    audio.setAmbienceEnabled(uiSave.ambience);
+  }, [uiSave.ambience, uiSave.sound]);
+
+  // Keep adaptive space/Mars ambient soundscape synced with view, era, and storm state
+  const currentEraIdx = eraIndex(pctFromTotal(uiSave.totalRun));
+  useEffect(() => {
+    audio.setAmbientContext(
+      mode === 'title' ? 'title' : viewMode,
+      currentEraIdx,
+      stormRemainingSec > 0
+    );
+  }, [currentEraIdx, mode, stormRemainingSec, viewMode]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -316,11 +328,12 @@ export default function App() {
         }
       }
 
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1000;
       if (isCrit) {
-        audio.playCritLaser(c.mult);
+        audio.playCritLaser(c.mult, clientX, vw);
         audio.vibrate([14, 24, 14]);
       } else {
-        audio.playLaserTap(c.mult, boosting);
+        audio.playLaserTap(c.mult, boosting, clientX, vw);
         audio.vibrate(9);
       }
       syncUiFromRefs();
@@ -396,6 +409,7 @@ export default function App() {
       const bonus = eventBonusAtmosphere(ev.kind, normalPerSec, s.totalRun, s.perks);
       addAtmosphere(bonus);
 
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1000;
       if (ev.kind === 'meteor') {
         s.meteorsIntercepted += 1;
         if (viewModeRef.current === 'base') {
@@ -403,19 +417,19 @@ export default function App() {
         } else {
           canvasRef.current?.fireLaserAt(clientX, clientY, bonus, 3, false, true);
         }
-        audio.playMeteorIntercept();
+        audio.playMeteorIntercept(clientX, vw);
         audio.vibrate([18, 35, 18]);
         showToast(`Meteorito destruido · +${fmt(bonus)} atm`);
       } else if (ev.kind === 'pod') {
         s.podsClaimed += 1;
         baseCanvasRef.current?.cheerAllWorkers();
-        audio.playPodDrop();
+        audio.playPodDrop(clientX, vw);
         audio.vibrate([12, 22, 12]);
         showToast(`Cápsula asegurada · +${fmt(bonus)} atm`);
       } else {
         s.repairsDone += 1;
         baseCanvasRef.current?.cheerAllWorkers();
-        audio.playRepair();
+        audio.playRepair(clientX, vw);
         audio.vibrate([10, 20, 10]);
         showToast(`Base reparada · +${fmt(bonus)} atm`);
       }
@@ -480,8 +494,10 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     const keepSound = saveRef.current.sound;
+    const keepAmbience = saveRef.current.ambience;
     const fresh = freshSave(Date.now());
     fresh.sound = keepSound;
+    fresh.ambience = keepAmbience;
     saveRef.current = fresh;
     countsRef.current = fresh.counts;
     pctRef.current = 0;
@@ -519,10 +535,22 @@ export default function App() {
     syncUiFromRefs();
   }, [persistSave, syncUiFromRefs]);
 
+  const toggleAmbience = useCallback(() => {
+    const nextAmb = !saveRef.current.ambience;
+    saveRef.current.ambience = nextAmb;
+    audio.setAmbienceEnabled(nextAmb);
+    if (nextAmb && saveRef.current.sound) {
+      audio.unlock();
+      audio.playUiClick();
+    }
+    persistSave(saveRef.current);
+    syncUiFromRefs();
+  }, [persistSave, syncUiFromRefs]);
+
   const switchView = useCallback((next: ViewMode) => {
     if (viewModeRef.current === next) return;
     audio.unlock();
-    audio.playWarpWhoosh(0.45);
+    audio.playViewSwitch(next === 'base');
     audio.vibrate(10);
     viewModeRef.current = next;
     setViewMode(next);
@@ -572,6 +600,7 @@ export default function App() {
           } else {
             canvasRef.current?.fireCenterLaser(shotVal, 1, boosting, false);
           }
+          audio.playAutoDroneShot();
         }
       }
 
@@ -679,18 +708,22 @@ export default function App() {
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
+        audio.setSuspended(true);
         saveRef.current.lastSeen = Date.now();
         persistSave(saveRef.current);
-      } else if (modeRef.current === 'playing') {
-        const now = Date.now();
-        const off = calculateOfflineGain(saveRef.current, now);
-        if (off.gain >= 1 && off.absenceSec >= OFFLINE_MIN_SEC) {
-          addAtmosphere(off.gain);
-          showToast(`Mientras no estabas: +${fmt(off.gain)} de atmósfera`);
+      } else {
+        audio.setSuspended(false);
+        if (modeRef.current === 'playing') {
+          const now = Date.now();
+          const off = calculateOfflineGain(saveRef.current, now);
+          if (off.gain >= 1 && off.absenceSec >= OFFLINE_MIN_SEC) {
+            addAtmosphere(off.gain);
+            showToast(`Mientras no estabas: +${fmt(off.gain)} de atmósfera`);
+          }
+          saveRef.current.lastSeen = now;
+          persistSave(saveRef.current);
+          syncUiFromRefs();
         }
-        saveRef.current.lastSeen = now;
-        persistSave(saveRef.current);
-        syncUiFromRefs();
       }
     };
     const onPageHide = () => {
@@ -864,15 +897,42 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 sm:gap-2.5">
                       <span className="font-mono-num text-sm font-bold text-[#38bdf8] whitespace-nowrap">
                         {formatTemp(p)}
                       </span>
                       <button
                         type="button"
+                        data-testid="toggle-ambience-btn"
+                        onClick={toggleAmbience}
+                        tabIndex={-1}
+                        aria-pressed={uiSave.ambience && uiSave.sound}
+                        aria-label={
+                          uiSave.ambience
+                            ? 'Silenciar ambiente espacial'
+                            : 'Activar ambiente espacial'
+                        }
+                        title={
+                          uiSave.ambience
+                            ? 'Ambiente espacial activado'
+                            : 'Ambiente espacial silenciado'
+                        }
+                        className={`pointer-events-auto flex h-10 w-10 items-center justify-center rounded-md border bg-[#0a101f]/90 transition-colors focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
+                          uiSave.ambience && uiSave.sound
+                            ? 'border-[#38bdf8]/45 text-[#38bdf8] hover:border-[#38bdf8]'
+                            : 'border-white/15 text-[#64748b] hover:border-white/30 hover:text-[#cbd5e1]'
+                        }`}
+                      >
+                        <Waves className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="toggle-sound-btn"
                         onClick={toggleSound}
                         tabIndex={-1}
+                        aria-pressed={uiSave.sound}
                         aria-label={uiSave.sound ? 'Silenciar sonido' : 'Activar sonido'}
+                        title={uiSave.sound ? 'Sonido activado' : 'Sonido silenciado'}
                         className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#0a101f]/90 text-[#cbd5e1] transition-colors hover:border-[#f5c542]/60 hover:text-[#f5c542] focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
                       >
                         {uiSave.sound ? (
@@ -1230,7 +1290,9 @@ export default function App() {
               transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
               role="status"
               aria-live="polite"
-              className="pointer-events-none fixed left-1/2 top-3 z-[60] w-max max-w-[92vw] -translate-x-1/2 border border-[#f5c542]/55 bg-[#0c1426] px-4 py-2 text-center text-xs font-semibold text-[#fff7d6] shadow-[0_12px_36px_rgba(0,0,0,0.65)] clip-tactical-sm sm:top-20 sm:max-w-[88vw] sm:px-5 sm:py-2.5 sm:text-sm lg:left-[calc(50%-190px)]"
+              className={`pointer-events-none fixed left-1/2 z-[60] w-max max-w-[92vw] -translate-x-1/2 border border-[#f5c542]/55 bg-[#0c1426] px-4 py-2 text-center text-xs font-semibold text-[#fff7d6] shadow-[0_12px_36px_rgba(0,0,0,0.65)] clip-tactical-sm sm:max-w-[88vw] sm:px-5 sm:py-2.5 sm:text-sm lg:left-[calc(50%-190px)] ${
+                prestigeOpen || sheetOpenMobile ? 'top-3 sm:top-20' : 'top-[76px] sm:top-20'
+              }`}
             >
               {toastMsg}
             </motion.div>
