@@ -21,13 +21,16 @@ Juego incremental para el navegador, pensado para jugar con una mano en el telé
 - Partidas de 30 a 60 segundos: toca los círculos antes de que se cierren. Cada uno dura menos que el anterior.
 - Cada 10 aciertos el planeta avanza una era; con 50 llegas al azul.
 - Los círculos son los mismos para todos cada día (00:00 UTC) y cada día de la semana tiene su regla: lunes Clásico, martes Lluvia de meteoritos, miércoles Cometa, jueves Doble, viernes Señuelos, sábado Contrarreloj y domingo Todo junto.
-- Compartir genera una imagen del planeta y un enlace `?reto=AAAA-MM-DD&puntos=N` que abre ese mismo reto.
+- Antes de jugar puedes elegir un alias de hasta 16 caracteres. El navegador lo recuerda al iniciar la partida. Para borrarlo, deja el campo vacío y juega de nuevo.
+- Compartir incluye tu alias en la imagen, el mensaje y el enlace, por ejemplo `?reto=2026-12-29&puntos=38&nombre=GGermo`. Cualquiera con el enlace puede leerlo. También funcionan las invitaciones sin nombre.
+- Si recibes un reto, verás tu puntuación y la del rival durante la partida. Al terminar, pulsa «Devolver puntuación» y elige el chat de quien te retó. La respuesta incluye ambas marcas y permite jugar una revancha del mismo día. Si la aplicación solo envía la imagen, usa «Copiar enlace».
+- En las respuestas, `nombre` y `puntos` corresponden al remitente, y `nombreAnterior` y `anterior` a quien envió el reto original. El navegador compara las puntuaciones localmente. Los datos del enlace se pueden editar y nunca sustituyen tu alias guardado ni actualizan tu récord.
 - Al volver a la campaña después del reto recibes un cometa ×7 de regalo, una vez al día.
 
 ### Idiomas y app
 
 - Español e inglés, según el idioma del teléfono. Se puede cambiar en Ajustes.
-- Se puede instalar ("Agregar a pantalla de inicio") y jugar sin conexión.
+- Se puede instalar con «Agregar a pantalla de inicio». Para jugar sin conexión, deja que termine la primera carga con red. El juego guarda la campaña, el reto y una vista ligera de cada paisaje. Las imágenes de alta resolución se descargan al usarlas.
 
 ## Desarrollo
 
@@ -48,7 +51,8 @@ npm run build    # build de producción en dist/
 | `src/game/` | Lógica sin interfaz: economía y guardado (`engine.ts`), datos (`data.ts`), toques (`taps.ts`), tutorial (`tutorial.ts`), reto diario (`challenge.ts`) y sonido (`audio.ts`). |
 | `src/components/` | Interfaz en React: escenas, diálogos, tutorial (`Coach.tsx`), reto (`Challenge.tsx`) e imagen para compartir (`share.ts`). |
 | `src/i18n.ts` | Textos en `tr('español', 'English')`. |
-| `public/` | Logo, imagen para redes, íconos, manifiesto y service worker. |
+| `public/` | Logo, imagen para redes, iconos, manifiesto y paisajes ligeros en `offline/`. |
+| `src/sw.js` | Caché sin conexión. Al compilar, Vite incluye los nombres de los archivos de esa versión en `dist/sw.js`. |
 
 ### Publicación
 
