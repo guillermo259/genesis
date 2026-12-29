@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, memo, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, memo, useCallback } from 'react';
 import {
   Activity,
   ChartNoAxesColumn,
@@ -22,7 +22,7 @@ import { SpaceCanvas } from './components/SpaceCanvas';
 import { GeneratorsPanel, QuickBuy } from './components/GeneratorsPanel';
 import { Dialogs } from './components/Dialogs';
 import { Coach } from './components/Coach';
-import { Challenge, playedToday } from './components/Challenge';
+import { playedToday } from './game/challengeStorage';
 import { dayKey, parseChallengeLink } from './game/challenge';
 import { tr } from './i18n';
 import {
@@ -43,6 +43,10 @@ import {
 } from './game/engine';
 import { useGame } from './game/useGame';
 
+const Challenge = lazy(() =>
+  import('./components/Challenge').then((module) => ({ default: module.Challenge })),
+);
+
 type HeaderProps = Pick<ReturnType<typeof useGame>, 'switchView' | 'panel' | 'toggle'> & {
   orbit: boolean;
   sound: boolean;
@@ -56,7 +60,7 @@ const Header = memo(function Header({
   toggle,
   challenge,
 }: HeaderProps) {
-  const fresh = !playedToday();
+  const fresh = useMemo(() => !playedToday(), []);
   return (
     <header>
       <h1>
@@ -128,20 +132,25 @@ export default function App() {
     return () => media.removeEventListener('change', update);
   }, []);
   const { ui, storageOk, toast, panel, toggle, switchView, buy, setAway, giftComet } = game;
-  // A shared link (?reto=…) opens its challenge directly; the address is then cleaned.
-  const [link] = useState(() => parseChallengeLink(location.search, dayKey()));
+  // A refresh should reopen the same duel, but leaving it restores the regular daily game.
+  const [link, setLink] = useState(() => parseChallengeLink(location.search, dayKey()));
   const [challenge, setChallenge] = useState(!!link);
-  useEffect(() => {
-    if (link) history.replaceState(null, '', location.pathname);
-  }, [link]);
   useEffect(() => setAway(challenge), [challenge, setAway]);
   const openChallenge = useCallback(() => setChallenge(true), []);
   const leaveChallenge = useCallback(
     (gift: boolean) => {
+      if (link) {
+        const url = new URL(location.href);
+        for (const key of ['reto', 'puntos', 'nombre', 'anterior', 'nombreAnterior']) {
+          url.searchParams.delete(key);
+        }
+        history.replaceState(history.state, '', url);
+        setLink(null);
+      }
       setChallenge(false);
       if (gift) giftComet();
     },
-    [giftComet],
+    [giftComet, link],
   );
   const toggleSound = useCallback(() => toggle('sound'), [toggle]);
   const { save: s, view, pct, boostSec, stormSec, combo } = ui;
@@ -162,12 +171,9 @@ export default function App() {
 
   if (challenge)
     return (
-      <Challenge
-        link={link}
-        sound={s.sound}
-        toggleSound={toggleSound}
-        exit={leaveChallenge}
-      />
+      <Suspense fallback={<main role="status">{tr('Preparando reto…', 'Loading challenge…')}</main>}>
+        <Challenge link={link} sound={s.sound} toggleSound={toggleSound} exit={leaveChallenge} />
+      </Suspense>
     );
 
   return (

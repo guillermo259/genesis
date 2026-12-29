@@ -463,7 +463,7 @@ export function useGame() {
         const gain = game.rates.production(false) * dt;
         s.atmosphere += gain;
         s.totalRun += gain;
-        game.pct = pctFromTotal(s.totalRun);
+        // setAway(false) applies the progress and announces any era change.
         if (now - lastSave >= 5000 && s.totalRun > 0) {
           persist();
           lastSave = now;

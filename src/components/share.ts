@@ -22,13 +22,16 @@ function load(src: string) {
 
 export interface ShareCard {
   points: number;
+  rival: number | null;
+  name: string;
+  rivalName?: string;
   title: string;
   subtitle: string;
   url: string;
 }
 
 /** Square 1080 × 1080 picture of the planet as the player left it. */
-export async function shareImage({ points, title, subtitle, url }: ShareCard): Promise<Blob | null> {
+export async function shareImage({ points, rival, name, rivalName, title, subtitle, url }: ShareCard): Promise<Blob | null> {
   const size = 1080;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -67,12 +70,26 @@ export async function shareImage({ points, title, subtitle, url }: ShareCard): P
   ctx.fillText(subtitle, cx, 226);
 
   // Score over the planet, with a dark halo so it reads on any era.
-  ctx.font = '700 220px Game, sans-serif';
+  ctx.font = '700 ' + (rival === null && !name ? 220 : 168) + 'px Game, sans-serif';
   ctx.lineWidth = 18;
   ctx.strokeStyle = '#050711d0';
   ctx.strokeText(String(points), cx, 630);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(String(points), cx, 630);
+  if (name || rival !== null) {
+    ctx.font = '700 42px Game, sans-serif';
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'round';
+    const mine = name || tr('Mi puntuación', 'My score');
+    ctx.strokeText(mine, cx, 450, 510);
+    ctx.fillText(mine, cx, 450, 510);
+  }
+  if (rival !== null) {
+    const target = (rivalName || tr('Tu puntuación', 'Your score')) + ' · ' + rival;
+    ctx.fillStyle = '#ffbc7d';
+    ctx.strokeText(target, cx, 712, 510);
+    ctx.fillText(target, cx, 712, 510);
+  }
 
   ctx.font = '700 46px Game, sans-serif';
   ctx.fillStyle = '#7de3ff';
@@ -88,19 +105,23 @@ export async function shareImage({ points, title, subtitle, url }: ShareCard): P
   });
   ctx.font = '600 30px Game, sans-serif';
   ctx.fillStyle = '#a6afc1';
-  ctx.fillText(tr('¿Me superas? ', 'Can you beat me? ') + new URL(url).host, cx, 1040);
+  const invite = rival === null ? tr('¿Me superas?', 'Can you beat me?') : tr('¿Revancha?', 'Rematch?');
+  ctx.fillText(invite + ' ' + new URL(url).host, cx, 1040);
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
-export function shareText(points: number, title: string, subtitle: string) {
+export function shareText({ points, rival, name, rivalName, title, subtitle }: ShareCard) {
   const era = eraOfPoints(points);
   const squares = eraSquares(points);
+  const heading = 'GÉNESIS · ' + title + ' · ' + subtitle + '\n';
+  if (rival !== null) {
+    const mine = (name || tr('Mi puntuación', 'My score')) + ' ' + points;
+    const theirs = (rivalName || tr('Tu puntuación', 'Your score')) + ' ' + rival;
+    return heading + mine + ' · ' + theirs + '\n' + squares + tr(' ¿Revancha?', ' Rematch?');
+  }
   return (
-    'GÉNESIS · ' +
-    title +
-    ' · ' +
-    subtitle +
-    '\n' +
+    heading +
+    (name ? name + ' · ' : '') +
     points +
     ' · ' +
     ERAS[era].name +
@@ -115,27 +136,29 @@ export function shareText(points: number, title: string, subtitle: string) {
 
 export type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed';
 
+export async function copyText(text: string): Promise<'copied' | 'failed'> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    return 'failed';
+  }
+}
+
 /** Native share sheet with the picture when possible, else copy the text. */
 export async function share(card: ShareCard): Promise<ShareResult> {
-  const text = shareText(card.points, card.title, card.subtitle);
+  const text = shareText(card);
   try {
     if (navigator.share) {
       const blob = await shareImage(card).catch(() => null);
       const file = blob && new File([blob], 'genesis-reto.png', { type: 'image/png' });
       const data: ShareData = { text, url: card.url };
-      if (file && navigator.canShare?.({ files: [file] })) data.files = [file];
+      if (file && navigator.canShare?.({ ...data, files: [file] })) data.files = [file];
       await navigator.share(data);
       return 'shared';
     }
-    await navigator.clipboard.writeText(text + '\n' + card.url);
-    return 'copied';
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
-    try {
-      await navigator.clipboard.writeText(text + '\n' + card.url);
-      return 'copied';
-    } catch {
-      return 'failed';
-    }
   }
+  return copyText(text + '\n' + card.url);
 }

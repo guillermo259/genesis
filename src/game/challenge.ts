@@ -241,6 +241,18 @@ function closeGroupIfDone(run: Run, t: number) {
   if (run.nextSpawnAt === null) run.nextSpawnAt = t + GROUP_GAP_MS;
 }
 
+/** The CSS animations run independently. Wake only at the next game event
+ * or when the displayed countdown changes. Times are relative to run start. */
+export function nextRunUpdate(run: Run): number {
+  if (run.over) return Infinity;
+  let next = Math.min(run.nextSpawnAt ?? Infinity, run.nextMeteorAt, run.comet?.until ?? Infinity);
+  for (const spot of run.spots) next = Math.min(next, spot.until);
+  for (const meteor of run.meteors) next = Math.min(next, meteor.until);
+  const limit = RULES[run.rule].timeLimitMs;
+  if (limit) next = Math.min(next, limit, (Math.floor(run.t / 1000) + 1) * 1000);
+  return next;
+}
+
 /** Advance the run to time t (ms since the start). */
 export function stepRun(run: Run, t: number): RunEvent[] {
   const events: RunEvent[] = [];
@@ -251,17 +263,16 @@ export function stepRun(run: Run, t: number): RunEvent[] {
     end(run, 'time', events);
     return events;
   }
-  for (const spot of run.spots.filter((s) => t >= s.until)) {
+  for (const spot of run.spots) {
+    if (t < spot.until) continue;
     run.spots = run.spots.filter((s) => s !== spot);
     if (spot.kind !== 'circle') continue;
-    if (def.timeLimitMs) {
-      run.streak = 0;
-      events.push({ type: 'miss', x: spot.x, y: spot.y });
-    } else {
-      events.push({ type: 'miss', x: spot.x, y: spot.y });
+    events.push({ type: 'miss', x: spot.x, y: spot.y });
+    if (!def.timeLimitMs) {
       end(run, 'miss', events);
       return events;
     }
+    run.streak = 0;
   }
   if (run.spots.length === 0 && run.nextSpawnAt === null) run.nextSpawnAt = t + GROUP_GAP_MS;
   for (const meteor of run.meteors) {
@@ -401,7 +412,9 @@ export function recordResult(
   }
   // Keep the file small: the last 60 days are enough.
   const keys = Object.keys(rec.days).sort();
-  for (const old of keys.slice(0, Math.max(0, keys.length - 60))) delete rec.days[old];
+  if (keys.length > 60) {
+    for (const old of keys.slice(0, -60)) delete rec.days[old];
+  }
   return best;
 }
 
@@ -410,23 +423,62 @@ export function recordResult(
 export interface ChallengeLink {
   day: string;
   points: number | null;
+  name?: string;
+  /** The recipient's previous score, present only on a reply. */
+  previous?: number;
+  previousName?: string;
 }
 
-/** Read ?reto=YYYY-MM-DD&puntos=N. Anything malformed is ignored. */
+export const ALIAS_LIMIT = 16;
+
+/** Treat URL names as untrusted labels. Never adopt them as the local player. */
+export function playerAlias(raw: string | null) {
+  const name = raw?.normalize('NFC').trim().replace(/ +/g, ' ');
+  if (!name || name.length > ALIAS_LIMIT) return '';
+  return /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._’'&+-]*$/u.test(name) ? name : '';
+}
+
+function readScore(value: string | null) {
+  return value !== null && /^\d{1,3}$/.test(value) ? Number(value) : null;
+}
+
+/** Keep the sender's score in puntos so older clients can play replies too. */
 export function parseChallengeLink(search: string, today: string): ChallengeLink | null {
   const params = new URLSearchParams(search);
   const day = parseDayKey(params.get('reto'), today);
   if (!day) return null;
-  const raw = params.get('puntos');
-  const points = raw !== null && /^\d{1,3}$/.test(raw) ? Number(raw) : null;
-  return { day, points };
+  const points = readScore(params.get('puntos'));
+  const link: ChallengeLink = { day, points };
+  if (points === null) return link;
+  const name = playerAlias(params.get('nombre'));
+  if (name) link.name = name;
+  const previous = readScore(params.get('anterior'));
+  if (previous !== null) {
+    link.previous = previous;
+    const previousName = playerAlias(params.get('nombreAnterior'));
+    if (previousName) link.previousName = previousName;
+  }
+  return link;
 }
 
-export function challengeUrl(base: string, day: string, points: number) {
+export function challengeUrl(
+  base: string,
+  day: string,
+  points: number,
+  rival: number | null = null,
+  names: { name?: string; rivalName?: string } = {},
+) {
   const url = new URL(base);
   url.search = '';
   url.hash = '';
   url.searchParams.set('reto', day);
   url.searchParams.set('puntos', String(points));
+  const name = playerAlias(names.name ?? null);
+  if (name) url.searchParams.set('nombre', name);
+  if (rival !== null) {
+    url.searchParams.set('anterior', String(rival));
+    const rivalName = playerAlias(names.rivalName ?? null);
+    if (rivalName) url.searchParams.set('nombreAnterior', rivalName);
+  }
   return url.toString();
 }

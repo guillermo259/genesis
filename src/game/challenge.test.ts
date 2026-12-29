@@ -9,7 +9,9 @@ import {
   eraSquares,
   freshRecords,
   GOAL_POINTS,
+  GROUP_GAP_MS,
   hitRun,
+  nextRunUpdate,
   parseChallengeLink,
   parseRecords,
   pctOfPoints,
@@ -17,9 +19,58 @@ import {
   ruleForDay,
   START_DELAY_MS,
   stepRun,
+  WEEK,
   type RuleId,
   type Run,
 } from './challenge';
+
+test('only wakes for a spawn, a deadline, or a countdown change', () => {
+  const run = createRun('classic', 12);
+  assert.equal(nextRunUpdate(run), START_DELAY_MS);
+  stepRun(run, START_DELAY_MS);
+  assert.equal(nextRunUpdate(run), run.spots[0].until);
+  hitRun(run, run.spots[0].id, 900);
+  assert.equal(nextRunUpdate(run), 900 + GROUP_GAP_MS);
+  const timed = createRun('timed', 4);
+  stepRun(timed, START_DELAY_MS);
+  assert.equal(nextRunUpdate(timed), 1000);
+  stepRun(timed, 1000);
+  assert.equal(nextRunUpdate(timed), 2000);
+  stepRun(timed, 60_000);
+  assert.equal(nextRunUpdate(timed), Infinity);
+});
+
+test('the event clock covers all seven rules without polling between taps', () => {
+  for (const rule of WEEK) {
+    const run = createRun(rule, 8);
+    let updates = 0;
+    while (!run.over && run.t < 60_000) {
+      const due = nextRunUpdate(run);
+      assert.ok(due > run.t && Number.isFinite(due), rule);
+      stepRun(run, due);
+      for (const spot of run.spots) {
+        if (spot.kind === 'circle') hitRun(run, spot.id, due);
+      }
+      for (const meteor of run.meteors) hitRun(run, meteor.id, due);
+      if (run.comet) hitRun(run, run.comet.id, due);
+      assert.ok(++updates < 500, rule);
+    }
+    assert.ok(run.points > 50, rule);
+    assert.equal(run.over, rule === 'timed' ? 'time' : null, rule);
+  }
+});
+
+test('a comet and a meteor can each expire before the next circle', () => {
+  const run = createRun('mix', 3);
+  run.comet = { id: 20, y: 40, born: 0, until: 200 };
+  run.meteors.push({ id: 21, angle: 0, born: 0, until: 400 });
+  assert.equal(nextRunUpdate(run), 200);
+  stepRun(run, 200);
+  assert.equal(run.comet, null);
+  assert.equal(nextRunUpdate(run), 400);
+  stepRun(run, 400);
+  assert.equal(run.over, 'meteor');
+});
 
 /** Play like a person who reacts after `delay` ms, until the run ends or `max` hits. */
 function play(rule: RuleId, seed: number, delay: number, max = 200) {
@@ -188,4 +239,55 @@ test('challenge links accept only real past days and small scores', () => {
     challengeUrl('https://x.io/genesis/?a=1#b', '2026-12-28', 33),
     'https://x.io/genesis/?reto=2026-12-28&puntos=33',
   );
+});
+
+test('a reply preserves the day and swaps the two players on every rematch', () => {
+  const day = '2026-01-05';
+  const today = '2026-12-28';
+  const read = (url: string) => parseChallengeLink(new URL(url).search, today)!;
+  const invite = challengeUrl('https://example.org/game/', day, 17);
+  const first = read(invite);
+  const reply = challengeUrl(invite, first.day, 23, first.points);
+  assert.deepEqual(read(reply), { day, points: 23, previous: 17 });
+  const next = challengeUrl(reply, day, 0, read(reply).points);
+  assert.deepEqual(read(next), { day, points: 0, previous: 23 });
+  assert.deepEqual(read(challengeUrl(next, day, 0, 0)), { day, points: 0, previous: 0 });
+});
+
+test('an invalid reply cannot supply a score for the recipient', () => {
+  const day = '2026-01-05';
+  for (const raw of ['', 'no', '-1', '1.2', '1000']) {
+    assert.deepEqual(parseChallengeLink('?reto=' + day + '&puntos=9&anterior=' + raw, day),
+      { day, points: 9 });
+    assert.deepEqual(parseChallengeLink('?reto=' + day + '&puntos=' + raw + '&anterior=5', day),
+      { day, points: null });
+  }
+});
+
+test('a named invitation and its reply keep the scores paired with their senders', () => {
+  const day = '2026-12-29';
+  const base = 'https://example.org/game/';
+  const read = (url: string) => parseChallengeLink(new URL(url).search, day)!;
+  const invite = challengeUrl(base, day, 38, null, { name: 'GGermo' });
+  assert.equal(invite, base + '?reto=2026-12-29&puntos=38&nombre=GGermo');
+  const incoming = read(invite);
+  assert.deepEqual(incoming, { day, points: 38, name: 'GGermo' });
+  const reply = challengeUrl(invite, day, 0, incoming.points, {
+    name: '  José   A+B & C ', rivalName: incoming.name,
+  });
+  assert.deepEqual(read(reply), {
+    day, points: 0, name: 'José A+B & C', previous: 38, previousName: 'GGermo',
+  });
+  assert.deepEqual(read(challengeUrl(reply, day, 16)), { day, points: 16 });
+});
+
+test('ignore invalid aliases and aliases without a matching score', () => {
+  const day = '2026-12-29';
+  const read = (suffix: string) => parseChallengeLink('?reto=' + day + suffix, day);
+  for (const invalid of ['  ', 'a'.repeat(17), 'A\nB', 'A\u202eB', '<b>name</b>']) {
+    assert.deepEqual(read('&puntos=20&nombre=' + encodeURIComponent(invalid)), { day, points: 20 });
+  }
+  assert.deepEqual(read('&nombre=GGermo&anterior=0&nombreAnterior=Ana'), { day, points: null });
+  assert.deepEqual(read('&puntos=0&nombreAnterior=Ana'), { day, points: 0 });
+  assert.deepEqual(read('&puntos=0&nombre=Jose%CC%81'), { day, points: 0, name: 'José' });
 });

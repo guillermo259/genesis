@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Flame, Gift, Share2, Target, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Gift, Link2, Share2, Target, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { ERAS } from '../game/data';
 import {
+  ALIAS_LIMIT,
   challengeUrl,
   COMET_DOUBLES,
   COMET_MS,
@@ -14,16 +15,15 @@ import {
   hitRun,
   METEOR_FROM,
   METEOR_TO,
-  parseRecords,
+  nextRunUpdate,
   pctOfPoints,
+  playerAlias,
   recordResult,
-  RECORDS_KEY,
   RULES,
   ruleForDay,
   START_DELAY_MS,
   stepRun,
   type ChallengeLink,
-  type ChallengeRecords,
   type EndReason,
   type RuleId,
   type Run,
@@ -34,7 +34,9 @@ import { locale, tr } from '../i18n';
 import { track } from '../metrics';
 import { createImpacts } from './impacts';
 import { Mars } from './SpaceCanvas';
-import { share } from './share';
+import { copyText, share } from './share';
+import { loadAlias, loadRecords, saveAlias, saveRecords } from '../game/challengeStorage';
+import './challenge.css';
 
 export const RULE_TEXT: Record<RuleId, { name: string; desc: string }> = {
   classic: {
@@ -108,28 +110,6 @@ export function dayLabel(day: string) {
   });
 }
 
-function loadRecords(today: string) {
-  try {
-    return parseRecords(localStorage.getItem(RECORDS_KEY), today);
-  } catch {
-    return parseRecords(null, today);
-  }
-}
-
-function saveRecords(rec: ChallengeRecords) {
-  try {
-    localStorage.setItem(RECORDS_KEY, JSON.stringify(rec));
-  } catch {
-    // Records are a bonus; the run itself still works without storage.
-  }
-}
-
-/** Has today's challenge been played on this device? */
-export function playedToday() {
-  const today = dayKey();
-  return !!loadRecords(today).days[today];
-}
-
 type Phase = 'intro' | 'play' | 'over';
 interface Result {
   points: number;
@@ -150,6 +130,33 @@ function Squares({ points }: { points: number }) {
   );
 }
 
+function verdict(mine: number, rival: number) {
+  if (mine === rival) return tr('Empate', 'Tie');
+  return (mine > rival ? tr('Ganaste por ', 'You won by ') : tr('Perdiste por ', 'You lost by ')) +
+    Math.abs(mine - rival);
+}
+
+function Scoreboard({ mine, rival, name, rivalName }: {
+  mine?: number;
+  rival: number;
+  name?: string;
+  rivalName?: string;
+}) {
+  return (
+    <div className="duel" data-testid="challenge-duel">
+      <div>
+        <bdi>{name || tr('Tú', 'You')}</bdi>
+        <strong data-testid="challenge-points">{mine ?? '–'}</strong>
+      </div>
+      <span>VS</span>
+      <div>
+        <bdi>{rivalName || tr('Rival', 'Opponent')}</bdi>
+        <strong data-testid="challenge-rival">{rival}</strong>
+      </div>
+    </div>
+  );
+}
+
 type Props = {
   link: ChallengeLink | null;
   sound: boolean;
@@ -160,12 +167,14 @@ type Props = {
 export const Challenge = memo(function Challenge({ link, sound, toggleSound, exit }: Props) {
   const today = useMemo(() => dayKey(), []);
   const [records, setRecords] = useState(() => loadRecords(today));
+  const [alias, setAlias] = useState(loadAlias);
   /** null means free practice. */
   const [day, setDay] = useState<string | null>(link?.day ?? today);
   const [phase, setPhase] = useState<Phase>('intro');
   const [result, setResult] = useState<Result | null>(null);
   const [notice, setNotice] = useState('');
-  const [, setFrame] = useState(0);
+  const [manualCopy, setManualCopy] = useState(false);
+  const [revision, setRevision] = useState(0);
   const run = useRef<Run | null>(null);
   const start = useRef(0);
   const field = useRef<HTMLDivElement>(null);
@@ -174,8 +183,12 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
   const rule = ruleForDay(day ?? today);
   const text = RULE_TEXT[rule];
   const challenger = link && link.day === day ? link.points : null;
+  const previous = challenger !== null ? link?.previous : undefined;
+  const rivalName = challenger !== null ? link?.name : undefined;
+  const name = day ? playerAlias(alias) : '';
+  const invalidAlias = !!day && !!alias.trim() && !name;
   const record = day ? (records.days[day]?.best ?? 0) : records.practiceBest;
-  const streak = currentStreak(records, today);
+  const streak = useMemo(() => currentStreak(records, today), [records, today]);
   const giftReady = records.giftDay !== today && !!records.days[today];
 
   useEffect(() => {
@@ -201,7 +214,8 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
         hits: current.hits,
         reason,
         best,
-        record: day ? rec.days[day].best : rec.practiceBest,
+        // A shared day may predate the 60 most recent records.
+        record: day ? (rec.days[day]?.best ?? current.points) : rec.practiceBest,
       });
       setPhase('over');
       if (current.points >= GOAL_POINTS) audio.playPrestigeFanfare();
@@ -228,6 +242,7 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
           if (RULES[rule].timeLimitMs) audio.playDenied();
         } else if (ev.type === 'meteor') {
           const p = toClient(ev.x, ev.y);
+          fx.current?.hit({ ...p, amount: 0, boosted: true });
           audio.playMeteorIntercept(p.x, innerWidth);
           audio.vibrate([15, 30, 15]);
         } else if (ev.type === 'comet') {
@@ -242,50 +257,40 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
   );
 
   const play = useCallback(() => {
+    if (invalidAlias) return;
+    if (day) {
+      setAlias(name);
+      saveAlias(name);
+    }
     run.current = createRun(rule, day ? daySeed(day) : (Math.random() * 2 ** 32) >>> 0);
     start.current = performance.now();
     setResult(null);
     setNotice('');
+    setManualCopy(false);
     setPhase('play');
     audio.playWarpWhoosh(0.5);
     track('reto-inicio', { regla: rule, modo: day ? 'diario' : 'practica' });
-  }, [rule, day]);
+  }, [rule, day, name, invalidAlias]);
 
-  // Simulation clock. React only re-renders when something on screen changes.
+  // Input and timers share the same monotonic clock. A tap reschedules the
+  // next deadline immediately, even when it removes just one of two circles.
   useEffect(() => {
-    if (phase !== 'play') return;
-    let frame = 0;
-    let shown = '';
-    const loop = () => {
-      frame = requestAnimationFrame(loop);
-      const current = run.current!;
+    if (phase !== 'play' || !run.current || run.current.over) return;
+    const current = run.current;
+    const due = start.current + nextRunUpdate(current);
+    const timer = window.setTimeout(() => {
       handle(stepRun(current, performance.now() - start.current));
-      const sig = [
-        current.spots.map((s) => s.id).join(),
-        current.meteors.map((m) => m.id).join(),
-        current.comet?.id,
-        current.points,
-        current.doubleLeft,
-        current.streak,
-        RULES[rule].timeLimitMs ? Math.ceil((performance.now() - start.current) / 1000) : 0,
-      ].join('|');
-      if (sig !== shown) {
-        shown = sig;
-        setFrame((n) => n + 1);
-      }
-    };
-    loop();
-    return () => cancelAnimationFrame(frame);
-  }, [phase, handle, rule]);
+      setRevision((n) => n + 1);
+    }, Math.max(0, Math.ceil(due - performance.now())));
+    return () => clearTimeout(timer);
+  }, [phase, handle, revision]);
 
-  const tapThing = useCallback(
-    (id: number) => (e: React.PointerEvent) => {
-      if (e.button !== 0 || !run.current) return;
-      e.preventDefault();
-      handle(hitRun(run.current, id, performance.now() - start.current));
-    },
-    [handle],
-  );
+  const tapThing = (id: number) => (e: React.PointerEvent) => {
+    if (e.button !== 0 || !run.current || run.current.over) return;
+    e.preventDefault();
+    handle(hitRun(run.current, id, performance.now() - start.current));
+    setRevision((n) => n + 1);
+  };
 
   const leave = useCallback(
     (withGift: boolean) => {
@@ -299,23 +304,42 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
     [giftReady, records, today, exit],
   );
 
-  const doShare = useCallback(async () => {
+  const shareUrl = day && result
+    ? challengeUrl(location.href, day, result.points, challenger, { name, rivalName })
+    : '';
+  async function doShare(linkOnly = false) {
     if (!result || !day) return;
-    const base = location.origin + location.pathname;
-    const outcome = await share({
-      points: result.points,
-      title: tr('Reto del día', 'Daily challenge'),
-      subtitle: dayLabel(day) + ' · ' + text.name,
-      url: challengeUrl(base, day, result.points),
-    });
-    if (outcome === 'copied') setNotice(tr('Copiado. Pégalo donde quieras.', 'Copied. Paste it anywhere.'));
-    if (outcome === 'failed') setNotice(tr('No se pudo compartir.', 'Could not share.'));
+    setNotice('');
+    setManualCopy(false);
+    const outcome = linkOnly
+      ? await copyText(shareUrl)
+      : await share({
+          points: result.points,
+          rival: challenger,
+          name,
+          rivalName,
+          title: tr('Reto del día', 'Daily challenge'),
+          subtitle: dayLabel(day) + ' · ' + text.name,
+          url: shareUrl,
+        });
+    if (outcome === 'copied') {
+      setNotice(linkOnly
+        ? tr('Enlace copiado.', 'Link copied.')
+        : challenger !== null
+          ? tr('Respuesta copiada. Pégala en el chat de quien te retó.', 'Reply copied. Paste it in your challenger’s chat.')
+          : tr('Copiado. Pégalo donde quieras.', 'Copied. Paste it anywhere.'));
+    }
+    if (outcome === 'failed') {
+      setManualCopy(true);
+      setNotice(tr('Copia este enlace para compartir el resultado.', 'Copy this link to share the result.'));
+    }
     if (outcome === 'shared' || outcome === 'copied') track('reto-compartir', { regla: rule });
-  }, [result, day, text.name, rule]);
+  }
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      if (e.target instanceof HTMLInputElement) return;
       if (e.code === 'Escape' && phase !== 'play') leave(false);
       if ((e.code === 'Space' || e.code === 'Enter') && phase !== 'play') {
         if (e.target instanceof HTMLButtonElement) return;
@@ -328,8 +352,8 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
   }, [phase, play, leave]);
 
   const current = run.current;
-  const points = phase === 'intro' ? 0 : (current?.points ?? 0);
-  const t = performance.now() - start.current;
+  const points = phase === 'intro' ? (previous ?? 0) : (current?.points ?? 0);
+  const t = current?.t ?? 0;
   const timeLimit = RULES[rule].timeLimitMs;
   const playing = phase === 'play' && current;
 
@@ -355,10 +379,21 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
         </div>
       </header>
       <div className="counter reto-hud">
-        <div className="eyebrow">{ERAS[eraOfPoints(points)].name}</div>
-        <div className="total">
-          <strong data-testid="challenge-points">{points}</strong>
-        </div>
+        {challenger !== null ? (
+          <Scoreboard
+            mine={phase === 'intro' ? previous : points}
+            name={phase === 'intro' && previous !== undefined ? link?.previousName : name}
+            rival={challenger}
+            rivalName={rivalName}
+          />
+        ) : (
+          <>
+            <div className="eyebrow">{ERAS[eraOfPoints(points)].name}</div>
+            <div className="total">
+              <strong data-testid="challenge-points">{points}</strong>
+            </div>
+          </>
+        )}
         <div className="rates">
           {playing && timeLimit ? (
             <span>
@@ -368,6 +403,14 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
           ) : playing && current.doubleLeft ? (
             <span className="doubled">
               ×2 · {current.doubleLeft}
+            </span>
+          ) : challenger !== null ? (
+            <span>
+              {phase === 'intro'
+                ? previous === undefined
+                  ? tr('Reto recibido', 'Challenge received')
+                  : tr('Respuesta a tu reto', 'Challenge reply')
+                : ERAS[eraOfPoints(points)].name}
             </span>
           ) : (
             <span>
@@ -407,7 +450,7 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
               return (
                 <button
                   key={m.id}
-                  className="reto-meteor"
+                  className="reto-meteor meteor"
                   data-testid="reto-meteor"
                   aria-label={tr('Destruir meteorito', 'Destroy meteor')}
                   style={
@@ -421,9 +464,7 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
                     } as React.CSSProperties
                   }
                   onPointerDown={tapThing(m.id)}
-                >
-                  <Flame />
-                </button>
+                />
               );
             })}
           {playing && current.comet && (
@@ -452,8 +493,12 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
           <p>{text.desc}</p>
           {challenger !== null && (
             <p className="challenger">
-              <Trophy />
-              {tr('Te retaron con ', 'You were challenged with ') + challenger + tr(' puntos. ¿Lo superas?', ' points. Can you beat it?')}
+              {previous === undefined || previous > challenger ? <Trophy /> : <Target />}
+              {previous !== undefined
+                ? verdict(previous, challenger)
+                : (rivalName ? rivalName + tr(' te retó con ', ' challenged you with ')
+                  : tr('Te retaron con ', 'You were challenged with ')) + challenger +
+                  (challenger === 1 ? tr(' punto.', ' point.') : tr(' puntos.', ' points.'))}
             </p>
           )}
           <div className="reto-stats">
@@ -464,11 +509,34 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
               {tr('Racha', 'Streak')} <b>{streak}</b> {streak === 1 ? tr('día', 'day') : tr('días', 'days')}
             </span>
           </div>
-          <button className="primary" data-testid="challenge-play" onClick={play}>
-            {day ? tr('Jugar el reto', 'Play the challenge') : tr('Practicar', 'Practice')}
-          </button>
-          <button className="skip" onClick={() => setDay(day ? null : today)}>
-            {day ? tr('Práctica libre', 'Free practice') : tr('Volver al reto del día', 'Back to the daily challenge')}
+          <form onSubmit={(e) => { e.preventDefault(); play(); }}>
+            {day && (
+              <label className="reto-alias">
+                <span>{tr('Tu alias', 'Your name')}</span>
+                <input
+                  data-testid="challenge-name"
+                  aria-invalid={invalidAlias}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  maxLength={ALIAS_LIMIT}
+                  placeholder={tr('Opcional', 'Optional')}
+                  value={alias}
+                  onChange={(e) => setAlias(e.currentTarget.value)}
+                />
+                <small>{invalidAlias
+                  ? tr('Empieza con una letra o número. Usa letras, números y espacios.', 'Start with a letter or number. Use letters, numbers and spaces.')
+                  : tr('Aparecerá en el enlace que compartas.', 'Shown in the link you share.')}</small>
+              </label>
+            )}
+            <button className="primary" data-testid="challenge-play" disabled={invalidAlias}>
+              {previous !== undefined ? tr('Jugar la revancha', 'Play rematch')
+                : day ? tr('Jugar el reto', 'Play the challenge') : tr('Practicar', 'Practice')}
+            </button>
+          </form>
+          <button className="skip" onClick={() => setDay(day ? null : (link?.day ?? today))}>
+            {day ? tr('Práctica libre', 'Free practice') : tr('Volver al reto', 'Back to challenge')}
           </button>
         </section>
       )}
@@ -476,31 +544,47 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
       {phase === 'over' && result && (
         <section className="reto-card" data-testid="challenge-result">
           <div className="eyebrow">{END_TEXT[result.reason]}</div>
-          <div className="reto-score">
-            <strong data-testid="challenge-score">{result.points}</strong>
-            <span>
-              {ERAS[eraOfPoints(result.points)].name}
-              <Squares points={result.points} />
-            </span>
-          </div>
+          {challenger !== null ? (
+            <div className="duel-result">
+              <h2>{verdict(result.points, challenger)}</h2>
+              <div className="duel-comparison">
+                <span><bdi>{name || tr('Tú', 'You')}</bdi> <b data-testid="challenge-score">{result.points}</b></span>
+                <span><bdi>{rivalName || tr('Rival', 'Opponent')}</bdi> <b>{challenger}</b></span>
+              </div>
+            </div>
+          ) : (
+            <div className="reto-score">
+              <strong data-testid="challenge-score">{result.points}</strong>
+              <span>
+                {ERAS[eraOfPoints(result.points)].name}
+                <Squares points={result.points} />
+              </span>
+            </div>
+          )}
           <p className="reto-line">
             {result.points >= GOAL_POINTS
               ? tr('¡Llegaste al azul!', 'You made it to blue!')
               : result.best
                 ? tr('¡Nuevo récord!', 'New best!')
                 : tr('Récord: ', 'Best: ') + result.record}
-            {challenger !== null &&
-              ' · ' +
-                (result.points > challenger
-                  ? tr('Superaste a quien te retó', 'You beat your challenger')
-                  : tr('Te faltaron ', 'You needed ') + (challenger - result.points + 1) + tr(' para superarlo', ' more to win'))}
           </p>
-          <button className="primary" data-testid="challenge-again" onClick={play}>
-            {tr('Otra vez', 'Again')}
-          </button>
+          {challenger !== null ? (
+            <button className="primary" data-testid="challenge-share" onClick={() => doShare()}>
+              <Share2 />
+              {tr('Devolver puntuación', 'Send score back')}
+            </button>
+          ) : (
+            <button className="primary" data-testid="challenge-again" onClick={play}>
+              {tr('Otra vez', 'Again')}
+            </button>
+          )}
           <div className="buttons reto-actions">
-            {day && (
-              <button data-testid="challenge-share" onClick={doShare}>
+            {challenger !== null ? (
+              <button data-testid="challenge-again" onClick={play}>
+                {tr('Otra vez', 'Again')}
+              </button>
+            ) : day && (
+              <button data-testid="challenge-share" onClick={() => doShare()}>
                 <Share2 />
                 {tr('Compartir', 'Share')}
               </button>
@@ -510,10 +594,25 @@ export const Challenge = memo(function Challenge({ link, sound, toggleSound, exi
               {giftReady ? tr('Cometa ×7 de regalo', 'Free ×7 comet') : tr('Seguir terraformando', 'Keep terraforming')}
             </button>
           </div>
+          {day && typeof navigator.share === 'function' && (
+            <button className="copy-link" data-testid="challenge-copy" onClick={() => doShare(true)}>
+              <Link2 />
+              {tr('Copiar enlace', 'Copy link')}
+            </button>
+          )}
           {notice && (
             <p className="reto-notice" role="status">
               {notice}
             </p>
+          )}
+          {manualCopy && (
+            <input
+              className="manual-link"
+              aria-label={tr('Enlace del reto', 'Challenge link')}
+              readOnly
+              value={shareUrl}
+              onFocus={(e) => e.currentTarget.select()}
+            />
           )}
         </section>
       )}
