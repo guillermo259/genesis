@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { baseTerrain } from '../game/engine';
+import { memo, useEffect, useRef, useState } from 'react';
+import { type baseTerrain, constructionStage, isGeneratorUnlocked } from '../game/engine';
 import desert from '../assets/base.webp';
 import frost from '../assets/base-frost.webp';
 import water from '../assets/base-water.webp';
@@ -55,17 +55,32 @@ function Landscape({ terrain }: { terrain: Terrain }) {
 
 // All distances from the airlock are in units of a 414px-wide phone.
 // Back to front, leaving a clear path from the airlock to the landing area.
-const buildings: { generator: number; crop: Crop; x: number; y: number; width: number }[] = [
-  { generator: 11, crop: [417, 423, 211, 154], x: -142, y: -42, width: 77 },
-  { generator: 4, crop: [6, 208, 201, 174], x: 167, y: -21, width: 61 },
-  { generator: 3, crop: [425, 18, 199, 175], x: -173, y: -10, width: 56 },
-  { generator: 2, crop: [210, 44, 205, 147], x: -122, y: 4, width: 68 },
-  { generator: 5, crop: [211, 251, 204, 129], x: 93, y: 5, width: 54 },
-  { generator: 7, crop: [3, 461, 205, 111], x: 163, y: 16, width: 77 },
-  { generator: 0, crop: [8, 65, 194, 128], x: -83, y: 23, width: 51 },
-  { generator: 9, crop: [214, 456, 198, 126], x: -158, y: 30, width: 75 },
-  { generator: 6, crop: [417, 253, 211, 130], x: 128, y: 43, width: 88 },
+// Atlas columns identify buildings, rows identify construction stages.
+// Orbital equipment has no surface footprint.
+const buildings = [
+  { generator: 11, column: 8, x: -147, y: -33, width: 77 },
+  { generator: 4, column: 3, x: 167, y: -21, width: 61 },
+  { generator: 3, column: 2, x: -173, y: -10, width: 56 },
+  { generator: 2, column: 1, x: -122, y: 4, width: 68 },
+  { generator: 5, column: 4, x: 93, y: 5, width: 54 },
+  { generator: 7, column: 6, x: 163, y: 16, width: 77 },
+  { generator: 0, column: 0, x: -83, y: 23, width: 51 },
+  { generator: 9, column: 7, x: -158, y: 30, width: 75 },
+  { generator: 6, column: 5, x: 128, y: 43, width: 88 },
 ];
+
+// Three bits per site for locked, staked, or one of three stages.
+// Changes within a stage leave the static canvas untouched.
+function layout(counts: number[]) {
+  let mask = 0;
+  for (const { generator, column } of buildings) {
+    if (!isGeneratorUnlocked(generator, counts)) continue;
+    const level = counts[generator];
+    mask |= (level ? 1 + constructionStage(level) : 1) << (3 * column);
+  }
+  return mask;
+}
+
 const suits: Crop[] = [
   [27, 4, 112, 152],
   [208, 3, 64, 153],
@@ -166,18 +181,56 @@ function light(ctx: Context, x: number, y: number, r: number) {
   ctx.restore();
 }
 
+function weld(ctx: Context, x: number, y: number, progress: number) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.sin(progress * Math.PI);
+  ctx.drawImage(spray, x - 14, y - 14, 28, 28);
+  ctx.fillStyle = '#efffff';
+  ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+  ctx.strokeStyle = '#ffd993';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const t = (progress * 3 + 0.618 * i) % 1;
+    const dx = Math.cos(i * 2.4) * 13;
+    const dy = Math.sin(i * 2.4) * 9;
+    ctx.moveTo(x + dx * t, y + dy * t + 12 * t * t);
+    ctx.lineTo(x + dx * (t + 0.17), y + dy * (t + 0.17) + 12 * t * t);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawOutpost(
   ctx: Context,
   sheet: ReturnType<typeof loadSheet>,
   mask: number,
   spread: number,
   wet: boolean,
+  changes: number,
+  progress: number,
 ) {
   for (const b of buildings) {
-    if (!(mask & (1 << b.generator))) continue;
+    const site = (mask >> (3 * b.column)) & 7;
+    if (!site) continue;
     const x = b.x * spread;
     const width = b.width * Math.sqrt(spread);
     const y = b.y;
+    // A site is staked out when unlocked, then the first purchase brings in the rig.
+    if (site === 1) {
+      ctx.drawImage(shadow, x - width * 0.5, y - 6, width, 11);
+      for (const side of [-1, 1]) {
+        const stake = x + side * width * 0.34;
+        ctx.fillStyle = '#281e1d';
+        ctx.fillRect(stake - 1.5, y - 6, 3, 6);
+        ctx.fillStyle = '#ffc18b';
+        ctx.fillRect(stake - 1.5, y - 4, 3, 1);
+        light(ctx, stake, y - 6, 4);
+      }
+      continue;
+    }
+    const crop: Crop = [160 * b.column, 144 * (site - 2), 160, 144];
     // Supply leads and a pool of reflected light ground each new module.
     if (y > 12) {
       ctx.beginPath();
@@ -192,17 +245,21 @@ function drawOutpost(
       ctx.translate(x, y);
       ctx.scale(1, -0.32);
       ctx.globalAlpha = 0.26;
-      const h = (width * b.crop[3]) / b.crop[2];
-      ctx.drawImage(sheet.surface, ...b.crop, -width / 2, -h, width, h);
+      const h = (width * crop[3]) / crop[2];
+      ctx.drawImage(sheet.surface, ...crop, -width / 2, -h, width, h);
       ctx.restore();
     }
-    drawSprite(ctx, sheet, b.crop, x, y, width);
+    drawSprite(ctx, sheet, crop, x, y, width);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.23;
     ctx.drawImage(amber, x - width * 0.5, y - 4, width, 11);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     light(ctx, x - width * 0.41, y - 2, 4);
+    if (changes & (7 << (3 * b.column))) {
+      const seam = site === 2 ? 0.16 : 0.31;
+      weld(ctx, x + (progress - 0.5) * width * 0.74, y - width * seam, progress);
+    }
   }
 }
 
@@ -292,7 +349,28 @@ function rain(ctx: Context, width: number, height: number, time: number) {
   ctx.restore();
 }
 
-export function BaseCanvas({
+// The two layers only need backing pixels where objects can actually appear.
+// Preserve a common origin at the airlock, 61% down the background.
+function sizeLayer(
+  ctx: Context,
+  w: number,
+  h: number,
+  unit: number,
+  dpr: number,
+  from: number,
+  to: number,
+) {
+  const top = Math.max(0, Math.floor(h * 0.61 + from * unit));
+  const bottom = Math.min(h, Math.ceil(h * 0.61 + to * unit));
+  const { canvas } = ctx;
+  canvas.style.top = top + 'px';
+  canvas.style.height = bottom - top + 'px';
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round((bottom - top) * dpr);
+  ctx.setTransform(unit * dpr, 0, 0, unit * dpr, w * dpr * 0.5, (h * 0.61 - top) * dpr);
+}
+
+export const BaseCanvas = memo(function BaseCanvas({
   terrain,
   counts,
   pulse,
@@ -303,10 +381,11 @@ export function BaseCanvas({
   counts: number[];
   pulse: React.RefObject<number>;
 }) {
+  const container = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLCanvasElement>(null);
   const crew = useRef<HTMLCanvasElement>(null);
   const refresh = useRef<() => void>(null);
-  const mask = counts.reduce((bits, n, i) => (n ? bits | (1 << i) : bits), 0);
+  const mask = layout(counts);
   const total = counts.reduce((sum, n) => sum + n, 0);
   const state = useRef({ mask, total, paused, terrain } as const);
   useEffect(() => {
@@ -323,17 +402,21 @@ export function BaseCanvas({
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     let width = 0,
       height = 0,
+      unit = 1,
+      dpr = 1,
       spread = 1,
       oldMask = -1;
     let wasWet = false;
     let wasRaining = false;
+    let changes = 0;
+    let buildStart = 0;
     let timer = 0,
       frame = 0,
       last = 0,
       time = 0,
       flash = 0,
       beat = pulse.current;
-    const equipment = loadSheet(outpost, restart);
+    let equipment: Sheet | undefined;
     const walkers = loadSheet(eva, restart, 0.7);
     function stop() {
       clearTimeout(timer);
@@ -349,22 +432,37 @@ export function BaseCanvas({
       if (paused || document.hidden) return;
       const wet = terrain === 'water';
       const raining = wet && !reduce.matches;
-      if (equipment.ready && (oldMask !== mask || wet !== wasWet)) {
+      if (!equipment && mask) equipment = loadSheet(outpost, restart);
+      if (equipment?.ready && (oldMask !== mask || wet !== wasWet || changes)) {
+        if (oldMask === -1) {
+          sizeLayer(still, width * unit, height * unit, unit, dpr, -122, 72);
+          still.imageSmoothingQuality = 'high';
+          changes = 0;
+        } else if (oldMask !== mask) {
+          changes = oldMask ^ mask;
+          buildStart = now;
+        }
+        const progress = Math.min(1, (now - buildStart) / 720);
+        if (reduce.matches || progress === 1) changes = 0;
         oldMask = mask;
         wasWet = wet;
         still.clearRect(-width / 2, -height * 0.61, width, height);
-        drawOutpost(still, equipment, mask, spread, wet);
+        drawOutpost(still, equipment, mask, spread, wet, changes, progress);
       }
-      if (!walkers.ready) return;
+      if (!walkers.ready) {
+        if (changes) frame = requestAnimationFrame(render);
+        return;
+      }
       const dt = reduce.matches ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
       time += dt;
       flash = beat !== pulse.current && !reduce.matches ? 1 : Math.max(0, flash - dt * 4);
       beat = pulse.current;
-      // Only the strip occupied by the crew, their headlights and shadows moves.
-      if (raining || wasRaining) ctx.clearRect(-width / 2, -height * 0.61, width, height);
-      else ctx.clearRect(-width / 2, -10, width, 150);
-      wasRaining = raining;
+      if (raining !== wasRaining) {
+        sizeCrew(raining);
+      } else {
+        ctx.clearRect(-width / 2, -height * 0.61, width, height);
+      }
       astronaut(ctx, walkers, time + 0.72, -44 * spread, 49 * spread, 20, 20);
       if (total >= 3) astronaut(ctx, walkers, time + 2, -155 * spread, -74 * spread, 50, 23);
       rover(ctx, walkers, time + 8.9, 153 * spread, false, flash, terrain);
@@ -378,24 +476,32 @@ export function BaseCanvas({
           frame = requestAnimationFrame(render);
         }, 42);
     };
+    const sizeCrew = (raining: boolean) => {
+      wasRaining = raining;
+      sizeLayer(
+        ctx,
+        width * unit,
+        height * unit,
+        unit,
+        dpr,
+        raining ? -height : -10,
+        raining ? height : 140,
+      );
+      ctx.imageSmoothingQuality = 'medium';
+    };
     const observer = new ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry.contentRect;
-      const unit = Math.min(w / 414, h / 456);
+      unit = Math.min(w / 414, h / 456);
       if (!unit) return;
       width = w / unit;
       height = h / unit;
       spread = Math.min(1.68, width / 414);
-      const dpr = Math.min(devicePixelRatio, 2, 1800 / Math.max(w, h));
-      for (const c of [still, ctx]) {
-        c.canvas.width = Math.round(w * dpr);
-        c.canvas.height = Math.round(h * dpr);
-        c.imageSmoothingQuality = c === still ? 'high' : 'medium';
-        c.setTransform(unit * dpr, 0, 0, unit * dpr, w * dpr * 0.5, h * dpr * 0.61);
-      }
+      dpr = Math.min(devicePixelRatio, 2, 1800 / Math.max(w, h));
+      sizeCrew(state.current.terrain === 'water' && !reduce.matches);
       oldMask = -1;
       restart();
     });
-    observer.observe(layer);
+    observer.observe(container.current!);
     refresh.current = restart;
     reduce.addEventListener('change', restart);
     document.addEventListener('visibilitychange', restart);
@@ -403,17 +509,17 @@ export function BaseCanvas({
       stop();
       refresh.current = null;
       observer.disconnect();
-      equipment.dispose();
+      equipment?.dispose();
       walkers.dispose();
       reduce.removeEventListener('change', restart);
       document.removeEventListener('visibilitychange', restart);
     };
   }, [pulse]);
   return (
-    <div className="landscape" data-terrain={terrain}>
+    <div className="landscape" data-terrain={terrain} ref={container}>
       <Landscape terrain={terrain} />
       <canvas className="modules" ref={scene} aria-hidden="true" />
       <canvas className="crew" data-testid="base-canvas" ref={crew} aria-hidden="true" />
     </div>
   );
-}
+});

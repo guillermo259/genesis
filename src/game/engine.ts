@@ -184,6 +184,11 @@ export function baseTerrain(pct: number) {
   return era === 0 && pct >= 3 ? 'frost' : landscapes[era];
 }
 
+// Construction is visual only. Production milestones use their own thresholds.
+export function constructionStage(level: number) {
+  return level <= 10 ? 1 : level <= 50 ? 2 : 3;
+}
+
 export function doublings(count: number): number {
   let n = 0;
   for (let i = 0; i < MILESTONE_COUNTS.length; i++) {

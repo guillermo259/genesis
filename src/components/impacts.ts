@@ -83,6 +83,7 @@ export function createImpacts(canvas: HTMLCanvasElement) {
         ctx.stroke();
       }
       ctx.globalCompositeOperation = 'source-over';
+      if (!b.label) continue;
       ctx.globalAlpha = Math.min(1, (1 - t) * 1.7);
       // Keep rapid-fire hits legible even with multiple fingers on the same spot.
       if (i < beams.length - 4) {
@@ -102,6 +103,7 @@ export function createImpacts(canvas: HTMLCanvasElement) {
       // Stack older labels above newer ones only where their bounds intersect.
       for (let j = i + 1; j < beams.length; j++) {
         const other = beams[j];
+        if (!other.label) continue;
         if (
           Math.abs(tx - other.labelX) < size + other.halfWidth &&
           Math.abs(ty - other.labelY) < 35
@@ -136,7 +138,7 @@ export function createImpacts(canvas: HTMLCanvasElement) {
         y: y === undefined ? h * 0.52 : y - rect.top,
         time: performance.now(),
         origin: tx + (Math.random() - 0.5) * w * 0.85,
-        label: (crit ? '×' + bonus + '  +' : '+') + shortNumber(amount),
+        label: amount ? (crit ? '×' + bonus + '  +' : '+') + shortNumber(amount) : '',
         precision,
         crit,
         auto,

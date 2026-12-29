@@ -10,11 +10,7 @@ void main() {
 }`;
 
 // Only shade the disc. The sky and the tap effects have independent refresh rates.
-export function mountPlanet(
-  canvas: HTMLCanvasElement,
-  getProgress: () => number,
-  paused: () => boolean,
-) {
+export function mountPlanet(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', {
     antialias: false,
     depth: false,
@@ -58,23 +54,22 @@ export function mountPlanet(
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, clouds);
     gl.generateMipmap(gl.TEXTURE_2D);
     lastPct = -1;
+    restart();
   };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let timer = 0,
     frame = 0,
     ready = false,
+    paused = false,
+    pct = 0,
     phase = 0,
     last = 0,
     lastPct = -1;
   function draw(now: number) {
     if (!gl || document.hidden || !ready) return;
-    if (paused() && lastPct >= 0) {
-      timer = window.setTimeout(restart, 250);
-      return;
-    }
+    if (paused && lastPct >= 0) return;
     if (!reduce.matches) phase += Math.min(100, now - last) / 440000;
     last = now;
-    const pct = getProgress();
     if (pct >= 4 && !clouds.src) clouds.src = weatherUrl;
     if (!reduce.matches || pct !== lastPct) {
       gl.uniform1f(turn, phase);
@@ -83,17 +78,16 @@ export function mountPlanet(
       if (lastPct < 0) canvas.style.opacity = '1';
       lastPct = pct;
     }
-    timer = window.setTimeout(
-      () => {
+    if (!reduce.matches && !paused) {
+      timer = window.setTimeout(() => {
         frame = requestAnimationFrame(draw);
-      },
-      reduce.matches ? 500 : 48,
-    );
+      }, 48);
+    }
   }
   function restart() {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
-    if (!document.hidden && ready) frame = requestAnimationFrame(draw);
+    if (!document.hidden && ready && (!paused || lastPct < 0)) frame = requestAnimationFrame(draw);
   }
   const observer = new ResizeObserver(([entry]) => {
     const size = Math.max(
@@ -108,6 +102,7 @@ export function mountPlanet(
   });
   observer.observe(canvas);
   document.addEventListener('visibilitychange', restart);
+  reduce.addEventListener('change', restart);
   const image = new Image();
   image.onload = () => {
     gl.activeTexture(gl.TEXTURE0);
@@ -125,15 +120,25 @@ export function mountPlanet(
     restart();
   };
   canvas.addEventListener('webglcontextlost', lost);
-  return () => {
+  function dispose() {
     ready = false;
     restart();
     observer.disconnect();
     document.removeEventListener('visibilitychange', restart);
+    reduce.removeEventListener('change', restart);
     clouds.onload = image.onload = null;
     canvas.removeEventListener('webglcontextlost', lost);
-    gl.deleteTexture(terrain);
-    gl.deleteTexture(weather);
-    gl.deleteProgram(program);
-  };
+    gl?.deleteTexture(terrain);
+    gl?.deleteTexture(weather);
+    gl?.deleteProgram(program);
+  }
+  // Paused and reduced-motion views need no polling. Wake up on a changed
+  // input or a texture load, and leave the ordinary rotation clock alone.
+  function update(value: number, pause: boolean) {
+    const changed = paused !== pause;
+    paused = pause;
+    pct = value;
+    if (changed || (reduce.matches && value !== lastPct)) restart();
+  }
+  return { update, dispose };
 }

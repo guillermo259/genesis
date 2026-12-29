@@ -5,6 +5,7 @@ import {
   autoDroneRate,
   baseProduction,
   baseTerrain,
+  constructionStage,
   bulkCost,
   buyGenerator,
   isCharged,
@@ -34,6 +35,10 @@ import {
   totalForPct,
 } from './engine';
 import { GOAL_TOTAL, OFFLINE_CAP_SEC, PG_PER_PRESTIGE } from './data';
+
+test('construction changes after 10 and 50 and stays complete beyond 100', () => {
+  assert.deepEqual([0, 1, 10, 11, 50, 51, 100, 110].map(constructionStage), [1, 1, 1, 2, 2, 3, 3, 3]);
+});
 
 test('prestige ladder matches design specification and scales beyond level 5', () => {
   assert.equal(prestigeMultiplier(0), 1);

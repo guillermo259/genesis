@@ -363,6 +363,9 @@ nav.switch {
 .orbits {
   z-index: -1;
 }
+main:has(dialog[open]) .orbits * {
+  animation-play-state: paused;
+}
 .surface {
   background: url(./assets/disc.webp) center/contain no-repeat;
   border-radius: 50%;
@@ -680,6 +683,72 @@ nav.switch {
 .encounter i {
   width: 65%;
   height: 3px;
+}
+/* The rock is at 20% of the artwork. Rotate the trail about the hit target. */
+.meteor {
+  background: radial-gradient(closest-side, #ffb539, #ff571987 65%, transparent);
+}
+.meteor::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  width: 270%;
+  aspect-ratio: 3;
+  left: 50%;
+  top: 50%;
+  translate: -20% -50%;
+  transform-origin: 20% 50%;
+  rotate: var(--r);
+  background: url(./assets/meteor.webp) center / contain no-repeat;
+  filter: drop-shadow(0 0 6px #ff500bae);
+}
+.encounter.meteor {
+  --r: -57deg;
+  --drift: -14cqw;
+  top: 35%;
+  min-width: 0;
+  width: clamp(64px, 18cqw, 78px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 0;
+  box-shadow: none;
+}
+.encounter.meteor[data-side='left'] {
+  --r: -123deg;
+  --drift: 14cqw;
+}
+.meteor span {
+  position: absolute;
+  top: 96%;
+  padding: 3px 10px 5px;
+  color: #fff6e6;
+  background: #130d0ded;
+  border-radius: 6px;
+  box-shadow: 0 1px 6px #12030380;
+  overflow: hidden;
+}
+.meteor span i {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 2px;
+  background: #ff994a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .encounter.meteor:not(.held) {
+    animation-name: incoming;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+}
+@keyframes incoming {
+  from {
+    transform: translate(0, -10cqh);
+  }
+  to {
+    transform: translate(var(--drift), 20cqh);
+  }
 }
 .comet {
   top: 36%;
@@ -1802,7 +1871,7 @@ dd {
   outline-offset: 6px;
   border-radius: 50%;
 }
-.encounter.coached:not(.comet) {
+.encounter.coached:not(.comet, .meteor) {
   border-radius: 18px;
 }
 @keyframes coached {

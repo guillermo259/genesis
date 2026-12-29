@@ -47,7 +47,9 @@ Exactly 3 items across, 2 rows down. Center each object in its square, ensure ge
 
 ## Paisajes por era
 
-Se usó la herramienta integrada de generación de imágenes con `base.webp` como referencia en las cinco ediciones. Cada imagen se convirtió a WebP de 1440 × 960 con calidad 82. El umbral del 3 % corresponde a la escarcha en las cumbres. Los demás siguen las eras del juego.
+Se usó la herramienta integrada de generación de imágenes con `base.webp` como referencia en las cinco ediciones. El umbral del 3 % corresponde a la escarcha en las cumbres. Los demás siguen las eras del juego.
+
+Los seis paisajes se codificaron desde los originales a WebP de 1440 × 960 con calidad 73. Cada archivo tiene una copia de 480 × 320 con calidad 62 en `public/offline/` con el mismo nombre. Se usa cuando la imagen completa no está en caché y no hay red. Las láminas `machines.webp` y `eva.webp` conservan sus dimensiones y se comprimieron con calidad 83 y alfa 90.
 
 Cada edición combina esta instrucción común con la descripción de su paisaje.
 
@@ -84,3 +86,11 @@ Stage 4: a lush dense alpine evergreen forest grows on Mars. Scene at glowing go
 ```text
 Stage 5: now a habitable Earthlike world on a clear gorgeous sunny day. This settlement is on a green grassy headland overlooking a magnificent vast sparkling bright turquoise ocean bay DIRECTLY BEHIND the dome. The ocean must be a very obvious wide horizontal band across the middle, clearly visible in central part above dome. Distant rocky green mountain islands rise from the water at both sides taking the place of the original mountains, with the middle of the cliffs opening onto the ocean horizon and a beautiful distant small coastal futuristic white city skyline on the far shore just right of center, crisp blue sky and big sunlit fluffy white clouds, birds in the distance. Keep dome unchanged, no extra buildings in foreground. Rich emerald green short grass with small colorful wildflowers and the same ground tracks across foreground. Natural sunny coastal paradise atmosphere. Clear vivid aquamarine blues and greenery, not brown.
 ```
+
+## Construcción y meteoritos
+
+La lámina `outpost.webp` reúne 27 piezas con transparencia, organizadas en nueve columnas y tres filas de 160 × 144 píxeles. Cada columna corresponde a un edificio terrestre. La herramienta integrada de generación de imágenes produjo dos variantes de la ilustración original con la misma perspectiva frontal y la luz de atardecer. La primera contiene cimientos con brazos de soldadura amarillos. La segunda muestra estructuras abiertas de acero, diagonales de refuerzo y paneles incompletos. La última fila contiene los edificios originales. Las piezas se alinearon por la base y se exportaron juntas a WebP con calidad 81 y alfa 88.
+
+En el nivel 0 las balizas marcan la parcela desbloqueada. Los niveles 1 a 10 muestran los cimientos, los niveles 11 a 50 la estructura y desde el 51 se conserva el edificio terminado. El destello de soldadura dura 720 ms y se omite con movimiento reducido.
+
+La herramienta integrada generó `meteor.webp` como una roca de basalto agrietado con lava naranja, frente de plasma blanco y estela de fuego a la derecha sobre fondo transparente. Se exportó a 480 × 160 píxeles con calidad 86 y alfa 95. El centro de la roca está a un 20 % del ancho y un 50 % del alto. Tanto el reto como la campaña usan ese punto para orientar la estela y centrar el área de toque.

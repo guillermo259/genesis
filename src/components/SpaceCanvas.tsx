@@ -1,6 +1,6 @@
 import { BOOST_MULTIPLIER, TARGET_DURATION_MS } from '../game/data';
 import { memo, forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useRef } from 'react';
-import { Flame, PackageOpen, Wrench } from 'lucide-react';
+import { PackageOpen, Wrench } from 'lucide-react';
 import type { Effects, useGame } from '../game/useGame';
 import { baseTerrain, eraIndex } from '../game/engine';
 import { mountPlanet } from './planet';
@@ -11,19 +11,12 @@ const Base = lazy(() => import('./BaseCanvas').then((module) => ({ default: modu
 
 export function Mars({ pct, mirrors, paused }: { pct: number; mirrors: number; paused: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const progress = useRef(pct);
-  progress.current = pct;
-  const pause = useRef(paused);
-  pause.current = paused;
-  useEffect(
-    () =>
-      mountPlanet(
-        canvas.current!,
-        () => progress.current,
-        () => pause.current,
-      ),
-    [],
-  );
+  const planet = useRef<ReturnType<typeof mountPlanet>>(undefined);
+  useEffect(() => {
+    planet.current = mountPlanet(canvas.current!);
+    return () => planet.current?.dispose();
+  }, []);
+  useEffect(() => planet.current?.update(pct, paused), [pct, paused]);
   return (
     <>
       <div className="orbits" aria-hidden="true">
@@ -164,13 +157,14 @@ export const SpaceCanvas = memo(
           <button
             key={ev.until}
             className={'encounter ' + ev.kind + (ev.held ? ' held' : '')}
+            data-side={ev.x < 50 ? 'left' : 'right'}
             data-testid={'event-' + ev.kind}
             aria-label={ev.kind === 'comet' ? tr('Atrapar cometa dorado', 'Catch the golden comet') : undefined}
             style={{
               left: ev.x + '%',
               animationDuration: ev.duration + 'ms',
-              // A waiting comet stops a third of the way in, fully visible.
-              animationDelay: ev.held ? -ev.duration * 0.3 + 'ms' : undefined,
+              // Keep the tutorial timer full while the event waits for a tap.
+              animationDelay: ev.held && ev.kind === 'comet' ? -ev.duration * 0.3 + 'ms' : undefined,
             }}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
@@ -179,14 +173,14 @@ export const SpaceCanvas = memo(
           >
             {ev.kind === 'comet' ? (
               <b>×{BOOST_MULTIPLIER}</b>
+            ) : ev.kind === 'meteor' ? (
+              <span>
+                {tr('Interceptar', 'Intercept')}
+                <i style={{ animationDuration: ev.duration + 'ms' }} />
+              </span>
             ) : (
               <>
-                {ev.kind === 'meteor' ? (
-                  <>
-                    <Flame />
-                    {tr('Interceptar', 'Intercept')}
-                  </>
-                ) : ev.kind === 'pod' ? (
+                {ev.kind === 'pod' ? (
                   <>
                     <PackageOpen />
                     {tr('Recoger', 'Collect')}

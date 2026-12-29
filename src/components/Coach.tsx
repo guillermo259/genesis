@@ -142,7 +142,8 @@ export function Coach({
       const cx = r.x + r.width / 2;
       const cy = r.y + r.height / 2;
       const top = point ? cy - 18 : r.top;
-      const bottom = point ? cy + 18 : r.bottom;
+      const caption = tip === 'meteor' ? found?.querySelector('span') : null;
+      const bottom = point ? cy + 18 : (caption?.getBoundingClientRect().bottom ?? r.bottom);
       const key = [cx, top, bottom, innerWidth, innerHeight].map(Math.round).join();
       if (key === last) return;
       last = key;
@@ -150,7 +151,7 @@ export function Coach({
       const h = el.offsetHeight;
       const gap = 12;
       const margin = 10;
-      const below = (point ? cy : top) < innerHeight * 0.42 || top - gap - h < margin;
+      const below = !!caption || (point ? cy : top) < innerHeight * 0.42 || top - gap - h < margin;
       const left = clamp(cx - w / 2, margin, innerWidth - w - margin);
       el.style.left = left + 'px';
       el.style.top = (below ? bottom + gap : top - gap - h) + 'px';
