@@ -376,10 +376,7 @@ export function fmt(n: number): string {
 
 // Drop insignificant zeros so the price fits in a single line on small phones.
 export function shortNumber(n: number): string {
-  const d = '\\' + DECIMAL;
-  return fmt(n)
-    .replace(new RegExp(d + '([1-9])0(?=\\D|$)'), DECIMAL + '$1')
-    .replace(new RegExp(d + '0+(?=\\D|$)'), '');
+  return fmt(n).replace(/([.,][1-9])0(?=\D|$)|[.,]0+(?=\D|$)/, '$1');
 }
 
 export function fmtDuration(sec: number): string {
